@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.familialm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 19
-        versionName = "4.3.0-live-vinculos"
+        versionCode = 20
+        versionName = "4.3.1-live-email"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

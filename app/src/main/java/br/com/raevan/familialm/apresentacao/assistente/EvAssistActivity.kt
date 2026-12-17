@@ -444,7 +444,7 @@ private fun OverlayExternoLiveEv(
                                 pisoRms = (pisoRms * 0.96 + rms * 0.04).coerceIn(130.0, 1200.0)
                                 if (preRoll.size >= 20) preRoll.removeFirst()
                                 preRoll.addLast(copia)
-                                if (System.currentTimeMillis() - inicioMs >= timeoutSemFalarMs) {
+                                if ( !modoLiveAtivo && System.currentTimeMillis() - inicioMs >= timeoutSemFalarMs) {
                                     break
                                 }
                             }
@@ -487,7 +487,8 @@ private fun OverlayExternoLiveEv(
                             if (texto.isNotBlank()) {
                                 enviarPerguntaParaEv(texto)
                             } else if (modoLiveAtivo) {
-                                delay(220L)
+                                statusPill = "🎧 Live disponível • Pode falar!"
+                                delay(180L)
                                 if (modoLiveAtivo) iniciarEscutaPassivaSemPararMusica()
                             } else {
                                 estadoAvatar = EstadoAnimacaoAvatar.IDLE
@@ -496,9 +497,14 @@ private fun OverlayExternoLiveEv(
                         }
                     } else {
                         withContext(Dispatchers.Main) {
-                            estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                            statusPill = if (modoLiveAtivo) "Live pausado • Toque para retomar" else "Perguntar à $nomeAgente..."
-                            modoLiveAtivo = false
+                            if (modoLiveAtivo) {
+                                statusPill = "🎧 Live disponível • Pode falar!"
+                                delay(180L)
+                                if (modoLiveAtivo) iniciarEscutaPassivaSemPararMusica()
+                            } else {
+                                estadoAvatar = EstadoAnimacaoAvatar.IDLE
+                                statusPill = "Perguntar à $nomeAgente..."
+                            }
                         }
                     }
                 } catch (_: Exception) {
@@ -944,6 +950,7 @@ private fun OverlayExternoLiveEv(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
+                        "📧 Meus e-mails" to "Ev, verifica como estão meus e-mails recentes hoje",
                         "💡 Apagar luzes" to "Desliga a luz",
                         "🛋️ Luz da Sala" to "Liga a luz da sala",
                         "❄️ Desligar Ar" to "Desliga o ar-condicionado",
