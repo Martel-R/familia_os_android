@@ -411,7 +411,7 @@ fun PersonalizadorAvatarMuse(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (escopo == EscopoMuse.PESSOAL) "🎨 Personalizar Meu Muse Pessoal" else "🎨 Personalizar Mascote da Casa",
+                text = if (escopo == EscopoMuse.PESSOAL) "🎨 Personalizar Ev Pessoal" else "🎨 Personalizar Ev da Casa",
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp
             )
@@ -427,7 +427,7 @@ fun PersonalizadorAvatarMuse(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AvatarMuseAnimado(config = cfg, estado = estadoPreview, tamanho = 130.dp)
                     Spacer(Modifier.height(6.dp))
-                    Text(nome.ifBlank { "Muse" }, fontWeight = FontWeight.Bold)
+                    Text(nome.ifBlank { "Ev" }, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),

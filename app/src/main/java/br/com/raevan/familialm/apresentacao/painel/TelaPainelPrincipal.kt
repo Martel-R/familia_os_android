@@ -115,7 +115,7 @@ fun TelaPainelPrincipal(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "✨ Muse Soberano (Pessoal & Família)",
+                                text = "✨ Ev • Agente Soberano (Pessoal & Família)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )

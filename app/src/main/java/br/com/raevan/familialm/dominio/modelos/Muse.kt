@@ -4,8 +4,8 @@ import br.com.raevan.familialm.nucleo.seguranca.CriptografiaZeroKnowledge
 import kotlinx.serialization.Serializable
 
 enum class EscopoMuse(val valorApi: String, val rotuloCurto: String, val rotuloCompleto: String) {
-    PESSOAL("pessoal", "👤 Pessoal 🔒", "👤 Meu Muse Pessoal 🔒"),
-    FAMILIA("familia", "🏠 Família", "🏠 Muse da Casa");
+    PESSOAL("pessoal", "👤 Pessoal 🔒", "👤 Ev Pessoal 🔒"),
+    FAMILIA("familia", "🏠 Família", "🏠 Ev da Casa");
 
     companion object {
         fun deValor(valor: String?): EscopoMuse {
@@ -98,11 +98,11 @@ data class ConfigSegurancaMuse(
     val mascararPii: Boolean = true,
     val exigirAprovacaoAcoes: Boolean = true,
     val limiteAprovacaoFinanceira: Double = 100.0,
-    val nomeAgenteFamilia: String = "Muse da Casa",
+    val nomeAgenteFamilia: String = "Ev",
     val personalidadeAgente: String = "estrategista_acolhedor",
     val vozPreferidaFamilia: String = "pt-BR-Francisca",
     val avatarFamilia: ConfigAvatarMuse = ConfigAvatarMuse.PADRAO_FAMILIA,
-    val nomeMusePessoal: String = "Meu Muse",
+    val nomeMusePessoal: String = "Ev",
     val vozMusePessoal: String = "pt-BR-Francisca",
     val avatarMusePessoal: ConfigAvatarMuse = ConfigAvatarMuse.PADRAO_PESSOAL
 ) {

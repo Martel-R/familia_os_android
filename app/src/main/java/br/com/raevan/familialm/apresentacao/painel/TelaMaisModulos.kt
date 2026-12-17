@@ -83,7 +83,7 @@ fun TelaMaisModulos(
 
             item {
                 CartaoItemModulo(
-                    titulo = "✨ Muse Soberano & Avatar Criptografado",
+                    titulo = "✨ Ev • Agente IA & Avatar Criptografado",
                     subtitulo = "Agente IA Pessoal & Família com Voz PT-BR, Avatar Fofinho e AES-256-GCM",
                     icone = Icons.Default.AutoAwesome,
                     corDestaque = VerdeEsmeralda,

@@ -136,17 +136,18 @@ object ClienteMuseApi {
             exigirAprovacaoAcoes = cfgObj.optBoolean("exigir_aprovacao_acoes", true),
             limiteAprovacaoFinanceira = cfgObj.optDouble("limite_aprovacao_financeira", 100.0)
                 .let { if (it.isNaN()) 100.0 else it },
-            nomeAgenteFamilia = cfgObj.optString("nome_agente", "Muse da Casa")
-                .ifBlank { "Muse da Casa" },
+            nomeAgenteFamilia = cfgObj.optString("nome_agente", "Ev")
+                .let { if (it.isBlank() || it in setOf("Muse Familiar", "Muse da Casa", "Meu Muse")) "Ev" else it },
             personalidadeAgente = cfgObj.optString("personalidade_agente", "estrategista_acolhedor")
                 .ifBlank { "estrategista_acolhedor" },
             vozPreferidaFamilia = cfgObj.optString("voz_preferida", "pt-BR-Francisca")
                 .ifBlank { "pt-BR-Francisca" },
             avatarFamilia = parseAvatarJson(avatarFamObj, ConfigAvatarMuse.PADRAO_FAMILIA),
             nomeMusePessoal = (usuarioObj?.optString("nome_muse_pessoal")
-                ?.takeIf { it.isNotBlank() }
-                ?: cfgObj.optString("nome_muse_pessoal").takeIf { it.isNotBlank() }
-                ?: "Meu Muse"),
+                ?.takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse") }
+                ?: cfgObj.optString("nome_muse_pessoal")
+                    .takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse") }
+                ?: "Ev"),
             vozMusePessoal = (usuarioObj?.optString("voz_muse_pessoal")
                 ?.takeIf { it.isNotBlank() }
                 ?: cfgObj.optString("voz_muse_pessoal").takeIf { it.isNotBlank() }
