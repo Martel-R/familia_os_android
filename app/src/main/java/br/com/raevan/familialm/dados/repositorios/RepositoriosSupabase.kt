@@ -522,7 +522,7 @@ class RepositorioFinancasSupabase : RepositorioFinancas {
         )
     }.catch { emit(emptyList()) }.flowOn(Dispatchers.IO)
 
-    override suspend fun excluirTransacao(transacaoId: String) = withContext(Dispatchers.IO) {
+    override suspend fun excluirTransacao(transacaoId: String): Unit = withContext(Dispatchers.IO) {
         val familiaId = obterFamiliaAtivaSegura()
         try {
             ClienteSupabase.client.from("transacoes_financeiras").delete {
@@ -531,7 +531,10 @@ class RepositorioFinancasSupabase : RepositorioFinancas {
                     eq("familia_id", familiaId)
                 }
             }
-        } catch (_: Exception) {}
+            Unit
+        } catch (_: Exception) {
+            Unit
+        }
     }
 
     override fun listarCofrinhos(): Flow<List<Cofrinho>> = flow {
