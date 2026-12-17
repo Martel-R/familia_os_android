@@ -1,14 +1,22 @@
 package br.com.raevan.familialm.apresentacao.cofre
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.fragment.app.FragmentActivity
+import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.RedeWifiFamiliar
 import br.com.raevan.familialm.nucleo.seguranca.GerenciadorBiometria
+import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
 import br.com.raevan.familialm.nucleo.wifi.UtilitarioWifiAndroid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,7 +83,11 @@ fun TelaCofreSenhas(
                     }
                 },
                 actions = {
-                    if (estado.abaSelecionada == 1 && estado.cofreMasterDesbloqueado) {
+                    if (estado.zkDesbloqueado) {
+                        IconButton(onClick = { viewModel.bloquearChaveMestraZk() }) {
+                            Icon(Icons.Default.Shield, contentDescription = "Trancar Cofre Zero-Knowledge", tint = VerdeEsmeralda)
+                        }
+                    } else if (estado.abaSelecionada == 1 && estado.cofreMasterDesbloqueado) {
                         IconButton(onClick = { viewModel.bloquearCofreMaster() }) {
                             Icon(Icons.Default.Lock, contentDescription = "Bloquear Cofre Master", tint = VermelhoAlerta)
                         }
@@ -138,6 +150,27 @@ fun TelaCofreSenhas(
                 }
             }
 
+            // Card de Criptografia Zero-Knowledge AES-256-GCM (Compatível bit-a-bit com a Web)
+            item {
+                CartaoZeroKnowledgeCofre(
+                    estado = estado,
+                    activity = activity,
+                    aoConfigurarChave = { senhaMestra, salvarBio ->
+                        viewModel.configurarChaveMestraZk(senhaMestra, salvarBio, contexto)
+                    },
+                    aoDesbloquearChave = { senhaMestra, salvarBio ->
+                        viewModel.desbloquearChaveMestraZk(senhaMestra, salvarBio, contexto)
+                    },
+                    aoDesbloquearComBiometria = {
+                        if (activity != null) {
+                            viewModel.desbloquearChaveComBiometria(activity)
+                        }
+                    },
+                    aoBloquearChave = { viewModel.bloquearChaveMestraZk() },
+                    aoBlindarSenhasAntigas = { viewModel.blindarSenhasAntigasE2ee() }
+                )
+            }
+
             // Abas
             item {
                 TabRow(
@@ -176,8 +209,19 @@ fun TelaCofreSenhas(
 
                     items(compartilhadas.size) { indice ->
                         val cred = compartilhadas[indice]
+                        val ehE2ee = estado.idsCredenciaisCriptografadas.contains(cred.id)
                         ItemCardCredencial(
                             credencial = cred,
+                            ehCriptografadaE2ee = ehE2ee,
+                            zkDesbloqueado = estado.zkDesbloqueado,
+                            aoCopiarSenha = {
+                                if (ehE2ee && !estado.zkDesbloqueado) {
+                                    viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge no topo para copiar esta senha.")
+                                } else {
+                                    copiarTextoAreaTransferencia(contexto, "Senha ${cred.titulo}", cred.senhaCriptografada)
+                                    viewModel.exibirAlerta("Senha de '${cred.titulo}' copiada com segurança!")
+                                }
+                            },
                             aoExcluir = { viewModel.excluirCredencial(cred.id) }
                         )
                     }
@@ -299,8 +343,19 @@ fun TelaCofreSenhas(
 
                         items(masters.size) { indice ->
                             val cred = masters[indice]
+                            val ehE2ee = estado.idsCredenciaisCriptografadas.contains(cred.id)
                             ItemCardCredencial(
                                 credencial = cred,
+                                ehCriptografadaE2ee = ehE2ee,
+                                zkDesbloqueado = estado.zkDesbloqueado,
+                                aoCopiarSenha = {
+                                    if (ehE2ee && !estado.zkDesbloqueado) {
+                                        viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge no topo para copiar esta senha.")
+                                    } else {
+                                        copiarTextoAreaTransferencia(contexto, "Senha ${cred.titulo}", cred.senhaCriptografada)
+                                        viewModel.exibirAlerta("Senha Master de '${cred.titulo}' copiada!")
+                                    }
+                                },
                                 aoExcluir = { viewModel.excluirCredencial(cred.id) }
                             )
                         }
@@ -371,8 +426,18 @@ fun TelaCofreSenhas(
                                 if (estado.redesWifi.isNotEmpty()) {
                                     OutlinedButton(
                                         onClick = {
-                                            val msg = UtilitarioWifiAndroid.salvarRedesNoSistemaAndroid(contexto, estado.redesWifi)
-                                            viewModel.exibirAlerta(msg)
+                                            val temBloqueadas = estado.idsWifiCriptografados.isNotEmpty() && !estado.zkDesbloqueado
+                                            val redesProntas = if (temBloqueadas) {
+                                                estado.redesWifi.filterNot { estado.idsWifiCriptografados.contains(it.id) }
+                                            } else {
+                                                estado.redesWifi
+                                            }
+                                            if (redesProntas.isEmpty()) {
+                                                viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge no topo para instalar as redes Wi-Fi criptografadas!")
+                                            } else {
+                                                val msg = UtilitarioWifiAndroid.salvarRedesNoSistemaAndroid(contexto, redesProntas)
+                                                viewModel.exibirAlerta(msg)
+                                            }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -387,21 +452,41 @@ fun TelaCofreSenhas(
 
                     items(estado.redesWifi.size) { indice ->
                         val rede = estado.redesWifi[indice]
+                        val ehWifiE2ee = estado.idsWifiCriptografados.contains(rede.id)
                         ItemCardRedeWifiFamiliar(
                             rede = rede,
                             ehPrincipal = indice == 0,
+                            ehCriptografadaE2ee = ehWifiE2ee,
                             aoSalvarNoCelular = {
-                                val msg = UtilitarioWifiAndroid.salvarRedesNoSistemaAndroid(contexto, listOf(rede))
-                                viewModel.exibirAlerta(msg)
+                                if (ehWifiE2ee && !estado.zkDesbloqueado) {
+                                    viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge para conectar na rede '${rede.nomeRedeSsid}'.")
+                                } else {
+                                    val msg = UtilitarioWifiAndroid.salvarRedesNoSistemaAndroid(contexto, listOf(rede))
+                                    viewModel.exibirAlerta(msg)
+                                }
                             },
                             aoCopiarSenha = {
-                                UtilitarioWifiAndroid.copiarSenhaWifi(contexto, rede)
-                                viewModel.exibirAlerta("Senha da rede '${rede.nomeRedeSsid}' copiada!")
+                                if (ehWifiE2ee && !estado.zkDesbloqueado) {
+                                    viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge para copiar a senha do Wi-Fi.")
+                                } else {
+                                    UtilitarioWifiAndroid.copiarSenhaWifi(contexto, rede)
+                                    viewModel.exibirAlerta("Senha da rede '${rede.nomeRedeSsid}' copiada!")
+                                }
                             },
-                            aoExibirQrCode = { redeWifiQrCode = rede },
+                            aoExibirQrCode = {
+                                if (ehWifiE2ee && !estado.zkDesbloqueado) {
+                                    viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge para gerar o QR Code da rede.")
+                                } else {
+                                    redeWifiQrCode = rede
+                                }
+                            },
                             aoEditar = {
-                                redeWifiEditando = rede
-                                exibirDialogoRedeWifi = true
+                                if (ehWifiE2ee && !estado.zkDesbloqueado) {
+                                    viewModel.exibirAlerta("🔒 Desbloqueie a Chave Mestra Zero-Knowledge antes de editar esta rede blindada.")
+                                } else {
+                                    redeWifiEditando = rede
+                                    exibirDialogoRedeWifi = true
+                                }
                             },
                             aoExcluir = { viewModel.excluirRedeWifi(rede.id) }
                         )
@@ -446,9 +531,272 @@ fun TelaCofreSenhas(
     }
 }
 
+private fun copiarTextoAreaTransferencia(context: Context, rotulo: String, texto: String) {
+    try {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(rotulo, texto))
+    } catch (_: Exception) {}
+}
+
+@Composable
+fun CartaoZeroKnowledgeCofre(
+    estado: EstadoCofre,
+    activity: FragmentActivity?,
+    aoConfigurarChave: (passphrase: String, salvarComBiometria: Boolean) -> Unit,
+    aoDesbloquearChave: (passphrase: String, salvarComBiometria: Boolean) -> Unit,
+    aoDesbloquearComBiometria: () -> Unit,
+    aoBloquearChave: () -> Unit,
+    aoBlindarSenhasAntigas: () -> Unit
+) {
+    val contexto = LocalContext.current
+    val familiaId = remember {
+        try {
+            GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva()
+        } catch (_: Exception) {
+            GerenciadorSessao.DEFAULT_FAMILIA_ID
+        }
+    }
+    val temBiometriaSalva = remember(estado.zkDesbloqueado, estado.zkConfigurado) {
+        GerenciadorChaveZeroKnowledge.temChaveSalvaComBiometria(contexto, familiaId) &&
+            GerenciadorBiometria.podeAutenticarComBiometria(contexto)
+    }
+
+    var senhaMestraDigitada by remember { mutableStateOf("") }
+    var exibirTextoChave by remember { mutableStateOf(false) }
+    var salvarComBiometria by remember { mutableStateOf(true) }
+
+    val corBorda = when {
+        estado.zkDesbloqueado -> VerdeEsmeralda.copy(alpha = 0.45f)
+        estado.zkConfigurado -> AzulPrimario.copy(alpha = 0.4f)
+        else -> AmareloOuro.copy(alpha = 0.55f)
+    }
+    val corFundo = when {
+        estado.zkDesbloqueado -> VerdeEsmeralda.copy(alpha = 0.09f)
+        estado.zkConfigurado -> AzulPrimario.copy(alpha = 0.08f)
+        else -> AmareloOuro.copy(alpha = 0.10f)
+    }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = corFundo),
+        border = BorderStroke(1.dp, corBorda),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    estado.zkDesbloqueado -> VerdeEsmeralda.copy(alpha = 0.18f)
+                                    estado.zkConfigurado -> AzulPrimario.copy(alpha = 0.18f)
+                                    else -> AmareloOuro.copy(alpha = 0.22f)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                estado.zkDesbloqueado -> Icons.Default.VerifiedUser
+                                estado.zkConfigurado -> Icons.Default.Lock
+                                else -> Icons.Default.EnhancedEncryption
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                estado.zkDesbloqueado -> VerdeEsmeralda
+                                estado.zkConfigurado -> AzulPrimario
+                                else -> LaranjaAcolhedor
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = when {
+                                estado.zkDesbloqueado -> "Chave Zero-Knowledge Ativa"
+                                estado.zkConfigurado -> "Cofre Zero-Knowledge Trancado"
+                                else -> "Configurar Chave Zero-Knowledge"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "AES-256-GCM • PBKDF2 310.000 iterações • enc:v1:",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (estado.zkDesbloqueado) {
+                    OutlinedButton(
+                        onClick = aoBloquearChave,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Trancar", fontSize = 11.sp)
+                    }
+                }
+            }
+
+            if (estado.zkDesbloqueado) {
+                Text(
+                    text = "🔒 ${estado.idsCredenciaisCriptografadas.size} credencial(is) e ${estado.idsWifiCriptografados.size} rede(s) Wi-Fi blindadas ponta-a-ponta (compatível com a Web).",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Button(
+                    onClick = aoBlindarSenhasAntigas,
+                    enabled = !estado.migrandoLegado,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (estado.quantidadeItensLegados > 0) CorCofre else VerdeEsmeralda
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (estado.migrandoLegado) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Blindando itens com AES-256-GCM...", fontSize = 12.sp)
+                    } else {
+                        val sufixo = if (estado.quantidadeItensLegados > 0) {
+                            " (${estado.quantidadeItensLegados} pendente(s))"
+                        } else {
+                            " (Tudo Blindado ✅)"
+                        }
+                        Text(
+                            text = "🛡️ Blindar Senhas Antigas (AES-256-GCM)$sufixo",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = if (estado.zkConfigurado) {
+                        "Desbloqueie a Chave Mestra da Família para visualizar, copiar e salvar senhas criptografadas (enc:v1:)."
+                    } else {
+                        "Crie a Chave Mestra da Família (mín. 6 caracteres). Nem o servidor nem terceiros conseguem ler suas senhas."
+                    },
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = senhaMestraDigitada,
+                    onValueChange = { senhaMestraDigitada = it },
+                    label = {
+                        Text(
+                            if (estado.zkConfigurado) "Chave Mestra da Família"
+                            else "Nova Chave Mestra Zero-Knowledge"
+                        )
+                    },
+                    singleLine = true,
+                    visualTransformation = if (exibirTextoChave) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { exibirTextoChave = !exibirTextoChave }) {
+                            Icon(
+                                imageVector = if (exibirTextoChave) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Mostrar/Ocultar Chave"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Salvar desbloqueio rápido com Biometria",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = salvarComBiometria,
+                        onCheckedChange = { salvarComBiometria = it }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (estado.zkConfigurado && temBiometriaSalva && activity != null) {
+                        OutlinedButton(
+                            onClick = aoDesbloquearComBiometria,
+                            enabled = !estado.processandoZk,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Biometria", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (estado.zkConfigurado) {
+                                aoDesbloquearChave(senhaMestraDigitada, salvarComBiometria)
+                            } else {
+                                aoConfigurarChave(senhaMestraDigitada, salvarComBiometria)
+                            }
+                            senhaMestraDigitada = ""
+                        },
+                        enabled = !estado.processandoZk && senhaMestraDigitada.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (estado.zkConfigurado) AzulPrimario else CorCofre
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (estado.processandoZk) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Derivando 310k...", fontSize = 12.sp)
+                        } else {
+                            Text(
+                                text = if (estado.zkConfigurado) "🔓 Desbloquear Cofre" else "🛡️ Ativar AES-256-GCM",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ItemCardCredencial(
     credencial: CredencialCofre,
+    ehCriptografadaE2ee: Boolean = false,
+    zkDesbloqueado: Boolean = false,
+    aoCopiarSenha: () -> Unit = {},
     aoExcluir: () -> Unit = {}
 ) {
     val contexto = LocalContext.current
@@ -543,19 +891,34 @@ fun ItemCardCredencial(
                 Text(
                     text = credencial.titulo,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
                 )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (credencial.nivel == NivelCofre.MASTER) VermelhoAlerta.copy(alpha = 0.1f) else AzulPrimarioClaro
-                ) {
-                    Text(
-                        text = if (credencial.nivel == NivelCofre.MASTER) "Master" else "Compartilhada",
-                        color = if (credencial.nivel == NivelCofre.MASTER) VermelhoAlerta else AzulPrimario,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (ehCriptografadaE2ee) VerdeEsmeralda.copy(alpha = 0.14f) else AmareloOuro.copy(alpha = 0.18f)
+                    ) {
+                        Text(
+                            text = if (ehCriptografadaE2ee) "AES-256-GCM" else "Texto Plano",
+                            color = if (ehCriptografadaE2ee) VerdeEsmeralda else LaranjaAcolhedor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (credencial.nivel == NivelCofre.MASTER) VermelhoAlerta.copy(alpha = 0.1f) else AzulPrimarioClaro
+                    ) {
+                        Text(
+                            text = if (credencial.nivel == NivelCofre.MASTER) "Master" else "Compartilhada",
+                            color = if (credencial.nivel == NivelCofre.MASTER) VermelhoAlerta else AzulPrimario,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
 
@@ -576,12 +939,23 @@ fun ItemCardCredencial(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (exibirSenha) credencial.senhaCriptografada else "••••••••••••",
+                    text = when {
+                        ehCriptografadaE2ee && !zkDesbloqueado -> "🔒 Protegida com AES-256-GCM"
+                        exibirSenha -> credencial.senhaCriptografada
+                        else -> "••••••••••••"
+                    },
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { aoCopiarSenha() }) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copiar Senha",
+                        tint = AzulPrimario
+                    )
+                }
                 IconButton(onClick = { alternarExibicao() }) {
                     Icon(
                         imageVector = if (exibirSenha) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -688,6 +1062,7 @@ fun DialogoNovaCredencial(
 fun ItemCardRedeWifiFamiliar(
     rede: RedeWifiFamiliar,
     ehPrincipal: Boolean,
+    ehCriptografadaE2ee: Boolean = false,
     aoSalvarNoCelular: () -> Unit,
     aoCopiarSenha: () -> Unit,
     aoExibirQrCode: () -> Unit,
@@ -744,6 +1119,21 @@ fun ItemCardRedeWifiFamiliar(
                                         text = "Principal",
                                         color = VerdeEsmeralda,
                                         fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (ehCriptografadaE2ee) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = AzulPrimarioClaro
+                                ) {
+                                    Text(
+                                        text = "E2EE",
+                                        color = AzulPrimario,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )

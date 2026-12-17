@@ -92,6 +92,16 @@ class RepositorioUsuariosSupabase : RepositorioUsuarios {
             } catch (_: Exception) {}
         }
 
+        try {
+            if (usuarioResolvido.id.isNotBlank() && usuarioResolvido.id != "usr-padrao") {
+                GerenciadorSessao.obterInstancia().salvarUsuarioAtivo(
+                    usuarioId = usuarioResolvido.id,
+                    nome = usuarioResolvido.nome,
+                    perfil = usuarioResolvido.perfil
+                )
+            }
+        } catch (_: Exception) {}
+
         emit(usuarioResolvido.paraDominio())
     }.catch {
         emit(
@@ -1716,6 +1726,27 @@ class RepositorioCofreSupabase : RepositorioCofre {
                 criadoPor = credencial.criadoPor
             )
             ClienteSupabase.client.from("cofre_credenciais").insert(dto)
+        } catch (_: Exception) {}
+        Unit
+    }
+
+    override suspend fun atualizarCredencial(credencial: CredencialCofre) = withContext(Dispatchers.IO) {
+        try {
+            val familiaId = obterFamiliaAtivaSegura()
+            val dto = CredencialCofreDto(
+                id = credencial.id,
+                familiaId = familiaId,
+                titulo = credencial.titulo,
+                nivel = credencial.nivel.name.lowercase(),
+                loginUsuario = credencial.loginUsuario,
+                senhaCriptografada = credencial.senhaCriptografada,
+                urlAcesso = credencial.urlAcesso,
+                notasSeguras = credencial.notasSeguras,
+                criadoPor = credencial.criadoPor
+            )
+            ClienteSupabase.client.from("cofre_credenciais").upsert(dto) {
+                onConflict = "id"
+            }
         } catch (_: Exception) {}
         Unit
     }

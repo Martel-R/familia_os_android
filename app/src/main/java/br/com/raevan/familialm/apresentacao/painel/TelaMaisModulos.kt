@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TelaMaisModulos(
+    aoNavegarParaMuse: () -> Unit = {},
+    aoNavegarParaSaude: () -> Unit = {},
     aoNavegarParaUsuarios: () -> Unit = {},
     aoNavegarParaEventos: () -> Unit,
     aoNavegarParaInventario: () -> Unit,
@@ -76,6 +78,26 @@ fun TelaMaisModulos(
                     text = "Acesse todos os módulos da plataforma familiar:",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "✨ Muse Soberano & Avatar Criptografado",
+                    subtitulo = "Agente IA Pessoal & Família com Voz PT-BR, Avatar Fofinho e AES-256-GCM",
+                    icone = Icons.Default.AutoAwesome,
+                    corDestaque = VerdeEsmeralda,
+                    aoClicar = aoNavegarParaMuse
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "Saúde & Medicina Preventiva",
+                    subtitulo = "Exames laboratoriais, métricas clínicas e histórico familiar",
+                    icone = Icons.Default.Favorite,
+                    corDestaque = CorSaude,
+                    aoClicar = aoNavegarParaSaude
                 )
             }
 

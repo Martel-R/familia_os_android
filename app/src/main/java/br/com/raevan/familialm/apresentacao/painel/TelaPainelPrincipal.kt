@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import br.com.raevan.familialm.apresentacao.componentes.BarraSuperiorHomeHub
 import br.com.raevan.familialm.apresentacao.componentes.CartaoResumoFinanceiro
 import br.com.raevan.familialm.apresentacao.componentes.formatarMoeda
+import br.com.raevan.familialm.apresentacao.muse.AvatarMuseAnimado
+import br.com.raevan.familialm.dominio.modelos.ConfigAvatarMuse
 import br.com.raevan.familialm.dominio.modelos.RecorrenciaTarefa
 import br.com.raevan.familialm.dominio.modelos.TarefaRotina
 import br.com.raevan.familialm.nucleo.tema.*
@@ -34,7 +36,8 @@ fun TelaPainelPrincipal(
     aoNavegarParaCofre: () -> Unit,
     aoNavegarParaEventos: () -> Unit,
     aoNavegarParaAutomacao: () -> Unit,
-    aoNavegarParaCompras: () -> Unit = {}
+    aoNavegarParaCompras: () -> Unit = {},
+    aoNavegarParaMuse: () -> Unit = {}
 ) {
     val estado by viewModel.estado.collectAsState()
     var exibirDialogoWifi by remember { mutableStateOf(false) }
@@ -86,6 +89,43 @@ fun TelaPainelPrincipal(
                                 Icon(Icons.Default.Close, contentDescription = "Fechar", tint = VerdeEsmeralda)
                             }
                         }
+                    }
+                }
+            }
+
+            // Banner Muse Soberano Criptografado com Avatar Fofinho
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { aoNavegarParaMuse() },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = VerdeEsmeralda.copy(alpha = 0.12f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AvatarMuseAnimado(
+                            config = ConfigAvatarMuse.PADRAO_FAMILIA,
+                            tamanho = 62.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "✨ Muse Soberano (Pessoal & Família)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "Converse por voz, personalize seu avatar fofinho e aja com criptografia AES-256-GCM",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Abrir Muse", tint = VerdeEsmeralda)
                     }
                 }
             }

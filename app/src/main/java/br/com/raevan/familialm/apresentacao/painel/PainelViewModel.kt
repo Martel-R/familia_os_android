@@ -2,8 +2,10 @@ package br.com.raevan.familialm.apresentacao.painel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.*
 import br.com.raevan.familialm.nucleo.di.ProvedorDependencias
+import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -68,6 +70,19 @@ class PainelViewModel : ViewModel() {
                     checkins.firstOrNull()
                 }
 
+                val famIdAtiva = familia?.id ?: try {
+                    GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva()
+                } catch (_: Exception) {
+                    GerenciadorSessao.DEFAULT_FAMILIA_ID
+                }
+                val wifiDescriptografado = wifi.copy(
+                    senhaRede = GerenciadorChaveZeroKnowledge.descriptografarSeNecessario(
+                        textoOuPayload = wifi.senhaRede,
+                        familiaId = famIdAtiva,
+                        fallbackBloqueado = "🔒 Protegida (Desbloqueie no Cofre)"
+                    )
+                )
+
                 EstadoPainel(
                     carregando = false,
                     usuarioLogado = usuario,
@@ -76,7 +91,7 @@ class PainelViewModel : ViewModel() {
                     tarefasDoDia = tarefas.take(4),
                     proximoEvento = eventos.firstOrNull(),
                     dispositivosAtivos = dispositivos.filter { it.estaLigado },
-                    redeWifi = wifi,
+                    redeWifi = wifiDescriptografado,
                     ultimoCheckinHumor = meuUltimoCheckin
                 )
             }.collect { novoEstado ->

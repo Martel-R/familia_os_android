@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.raevan.familialm.dados.rede.ClienteSupabase
 import br.com.raevan.familialm.dados.remoto.dto.FamiliaDto
 import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
+import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.from
@@ -62,6 +63,15 @@ class LoginViewModel : ViewModel() {
                     val famNome = famObj.optString("nome").takeIf { it.isNotBlank() } ?: "Minha Família"
                     val famCodigo = famObj.optString("codigo_convite").takeIf { it.isNotBlank() } ?: "MARTEL"
                     GerenciadorSessao.obterInstancia().salvarFamiliaAtiva(famId, famNome, famCodigo)
+                }
+                val usrObj = json.optJSONObject("usuario")
+                if (usrObj != null) {
+                    val uId = usrObj.optString("id")
+                    val uNome = usrObj.optString("nome")
+                    val uPerfil = usrObj.optString("perfil", "pai_admin")
+                    if (uId.isNotBlank()) {
+                        GerenciadorSessao.obterInstancia().salvarUsuarioAtivo(uId, uNome, uPerfil)
+                    }
                 }
             }
         } catch (_: Exception) {}
@@ -187,6 +197,7 @@ class LoginViewModel : ViewModel() {
     fun fazerLogout() {
         _usuarioAutenticado.value = false
         _mensagemErro.value = null
+        GerenciadorChaveZeroKnowledge.limparChaveSessao()
         try {
             kotlinx.coroutines.runBlocking {
                 GerenciadorSessao.obterInstancia().deleteSession()

@@ -64,8 +64,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Release APK and AAB Bundle (Signed)
-        run: ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME"
+      - name: Run Unit Tests & Build Release APK and AAB Bundle (Signed)
+        run: ./gradlew testDebugUnitTest assembleRelease bundleRelease --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME"
 
       - name: Prepare APK, AAB & Version Manifest
         run: |

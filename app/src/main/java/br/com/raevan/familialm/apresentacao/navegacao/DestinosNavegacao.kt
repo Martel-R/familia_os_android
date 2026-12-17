@@ -13,6 +13,7 @@ sealed class DestinoNavegacao(
     object Login : DestinoNavegacao("login", "Login", Icons.Default.Lock)
     object DesbloqueioBiometrico : DestinoNavegacao("desbloqueio_biometrico", "Desbloqueio", Icons.Default.Fingerprint)
     object Painel : DestinoNavegacao("painel", "Início", Icons.Default.Home)
+    object Muse : DestinoNavegacao("muse", "Muse IA", Icons.Default.AutoAwesome)
     object Financas : DestinoNavegacao("financas", "Finanças", Icons.Default.AccountBalanceWallet)
     object Rotinas : DestinoNavegacao("rotinas", "Rotinas", Icons.Default.Checklist)
     object Saude : DestinoNavegacao("saude", "Saúde", Icons.Default.Favorite)
@@ -29,9 +30,9 @@ sealed class DestinoNavegacao(
     companion object {
         val itensBarraInferior = listOf(
             Painel,
+            Muse,
             Financas,
             Rotinas,
-            Saude,
             Cofre,
             MaisModulos
         )

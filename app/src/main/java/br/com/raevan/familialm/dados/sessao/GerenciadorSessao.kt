@@ -70,6 +70,29 @@ class GerenciadorSessao private constructor(context: Context) : SessionManager {
         return prefs.getString(KEY_FAMILIA_CODIGO, "MARTEL") ?: "MARTEL"
     }
 
+    fun salvarUsuarioAtivo(usuarioId: String, nome: String, perfil: String) {
+        prefs.edit()
+            .putString(KEY_USUARIO_ID, usuarioId.trim())
+            .putString(KEY_USUARIO_NOME, nome.trim().ifBlank { "Membro da Família" })
+            .putString(KEY_USUARIO_PERFIL, perfil.trim().lowercase().ifBlank { "pai_admin" })
+            .apply()
+    }
+
+    fun obterUsuarioIdAtivo(): String {
+        return prefs.getString(KEY_USUARIO_ID, "") ?: ""
+    }
+
+    fun obterUsuarioNomeAtivo(): String {
+        val salvo = prefs.getString(KEY_USUARIO_NOME, "") ?: ""
+        if (salvo.isNotBlank()) return salvo
+        val email = obterUltimoEmail()
+        return email.substringBefore("@").ifBlank { "Membro da Família" }
+    }
+
+    fun obterUsuarioPerfilAtivo(): String {
+        return prefs.getString(KEY_USUARIO_PERFIL, "pai_admin")?.ifBlank { "pai_admin" } ?: "pai_admin"
+    }
+
     companion object {
         const val DEFAULT_FAMILIA_ID = "00000000-0000-0000-0000-000000000001"
         private const val PREFS_NAME = "familia_os_sessao_prefs"
@@ -79,6 +102,9 @@ class GerenciadorSessao private constructor(context: Context) : SessionManager {
         private const val KEY_FAMILIA_ID = "familia_id_ativa"
         private const val KEY_FAMILIA_NOME = "familia_nome_ativa"
         private const val KEY_FAMILIA_CODIGO = "familia_codigo_convite"
+        private const val KEY_USUARIO_ID = "usuario_id_ativo"
+        private const val KEY_USUARIO_NOME = "usuario_nome_ativo"
+        private const val KEY_USUARIO_PERFIL = "usuario_perfil_ativo"
 
         @Volatile
         private var INSTANCIA: GerenciadorSessao? = null

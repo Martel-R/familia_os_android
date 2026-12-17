@@ -39,6 +39,8 @@ import br.com.raevan.familialm.apresentacao.inventario.InventarioViewModel
 import br.com.raevan.familialm.apresentacao.inventario.TelaInventario
 import br.com.raevan.familialm.apresentacao.mural.MuralViewModel
 import br.com.raevan.familialm.apresentacao.mural.TelaMuralConquistas
+import br.com.raevan.familialm.apresentacao.muse.MuseViewModel
+import br.com.raevan.familialm.apresentacao.muse.TelaMuseSoberano
 import br.com.raevan.familialm.apresentacao.painel.PainelViewModel
 import br.com.raevan.familialm.apresentacao.painel.TelaMaisModulos
 import br.com.raevan.familialm.apresentacao.painel.TelaPainelPrincipal
@@ -196,8 +198,14 @@ fun EstruturaNavegacaoPrincipal() {
                     aoNavegarParaCofre = { controladorNavegacao.navigate(DestinoNavegacao.Cofre.rota) },
                     aoNavegarParaEventos = { controladorNavegacao.navigate(DestinoNavegacao.Eventos.rota) },
                     aoNavegarParaAutomacao = { controladorNavegacao.navigate(DestinoNavegacao.Automacao.rota) },
-                    aoNavegarParaCompras = { controladorNavegacao.navigate(DestinoNavegacao.Compras.rota) }
+                    aoNavegarParaCompras = { controladorNavegacao.navigate(DestinoNavegacao.Compras.rota) },
+                    aoNavegarParaMuse = { controladorNavegacao.navigate(DestinoNavegacao.Muse.rota) }
                 )
+            }
+
+            composable(DestinoNavegacao.Muse.rota) {
+                val viewModel: MuseViewModel = viewModel()
+                TelaMuseSoberano(viewModel = viewModel)
             }
 
             composable(DestinoNavegacao.Financas.rota) {
@@ -222,6 +230,8 @@ fun EstruturaNavegacaoPrincipal() {
 
             composable(DestinoNavegacao.MaisModulos.rota) {
                 TelaMaisModulos(
+                    aoNavegarParaMuse = { controladorNavegacao.navigate(DestinoNavegacao.Muse.rota) },
+                    aoNavegarParaSaude = { controladorNavegacao.navigate(DestinoNavegacao.Saude.rota) },
                     aoNavegarParaUsuarios = { controladorNavegacao.navigate(DestinoNavegacao.Usuarios.rota) },
                     aoNavegarParaEventos = { controladorNavegacao.navigate(DestinoNavegacao.Eventos.rota) },
                     aoNavegarParaInventario = { controladorNavegacao.navigate(DestinoNavegacao.Inventario.rota) },
@@ -274,7 +284,10 @@ fun EstruturaNavegacaoPrincipal() {
             }
         }
 
-        if (rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
+        if (rotaAtual != DestinoNavegacao.Login.rota &&
+            rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota &&
+            rotaAtual != DestinoNavegacao.Muse.rota
+        ) {
             BotaoChatFlutuanteIa(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

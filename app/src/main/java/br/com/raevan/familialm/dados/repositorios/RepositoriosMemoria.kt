@@ -200,6 +200,12 @@ class RepositorioCofreMemoria : RepositorioCofre {
     override suspend fun adicionarCredencial(credencial: CredencialCofre) = withContext(Dispatchers.IO) {
         estadoCredenciais.update { listOf(credencial) + it }
     }
+
+    override suspend fun atualizarCredencial(credencial: CredencialCofre) = withContext(Dispatchers.IO) {
+        estadoCredenciais.update { lista ->
+            lista.map { if (it.id == credencial.id) credencial else it }
+        }
+    }
 }
 
 class RepositorioRotinasMemoria(
