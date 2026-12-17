@@ -7,11 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class ConfigAssistenteEv(
-    val wakeWordManualAtivo: Boolean = false,
-    val autoAtivarNoCarregador: Boolean = false,
-    val autoAtivarNoBluetooth: Boolean = false,
+    val wakeWordManualAtivo: Boolean = true,
+    val autoAtivarNoCarregador: Boolean = true,
+    val autoAtivarNoBluetooth: Boolean = true,
     val preferirWhisperPrivado: Boolean = true,
     val responderPorVoz: Boolean = true,
+    val vozEvId: String = SintetizadorVozEv.VOZ_PADRAO_ID,
     val escopoPadrao: EscopoMuse = EscopoMuse.FAMILIA,
     val servicoEscutaRodando: Boolean = false,
     val overlayAbertoAgora: Boolean = false
@@ -19,11 +20,12 @@ data class ConfigAssistenteEv(
 
 object PreferenciasAssistenteEv {
     private const val PREFS_NAME = "ev_assistente_nativo_prefs"
-    private const val KEY_WAKE_MANUAL = "wake_word_manual_ativo"
+    private const val KEY_WAKE_MANUAL = "wake_word_manual_ativo_v2"
     private const val KEY_AUTO_CARREGADOR = "auto_ativar_carregador"
     private const val KEY_AUTO_BLUETOOTH = "auto_ativar_bluetooth"
     private const val KEY_WHISPER_PRIVADO = "preferir_whisper_privado"
     private const val KEY_RESPONDER_VOZ = "responder_por_voz"
+    private const val KEY_VOZ_EV_ID = "voz_ev_id"
     private const val KEY_ESCOPO_PADRAO = "escopo_padrao"
 
     private val _estado = MutableStateFlow(ConfigAssistenteEv())
@@ -35,13 +37,17 @@ object PreferenciasAssistenteEv {
     fun inicializar(context: Context): ConfigAssistenteEv {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val escopoSalvo = EscopoMuse.deValor(prefs.getString(KEY_ESCOPO_PADRAO, "familia"))
+        val vozSalva = prefs.getString(KEY_VOZ_EV_ID, SintetizadorVozEv.VOZ_PADRAO_ID)
+            ?.ifBlank { SintetizadorVozEv.VOZ_PADRAO_ID }
+            ?: SintetizadorVozEv.VOZ_PADRAO_ID
         val atual = _estado.value
         val carregado = atual.copy(
-            wakeWordManualAtivo = prefs.getBoolean(KEY_WAKE_MANUAL, false),
-            autoAtivarNoCarregador = prefs.getBoolean(KEY_AUTO_CARREGADOR, false),
-            autoAtivarNoBluetooth = prefs.getBoolean(KEY_AUTO_BLUETOOTH, false),
+            wakeWordManualAtivo = prefs.getBoolean(KEY_WAKE_MANUAL, true),
+            autoAtivarNoCarregador = prefs.getBoolean(KEY_AUTO_CARREGADOR, true),
+            autoAtivarNoBluetooth = prefs.getBoolean(KEY_AUTO_BLUETOOTH, true),
             preferirWhisperPrivado = prefs.getBoolean(KEY_WHISPER_PRIVADO, true),
             responderPorVoz = prefs.getBoolean(KEY_RESPONDER_VOZ, true),
+            vozEvId = vozSalva,
             escopoPadrao = escopoSalvo
         )
         _estado.value = carregado
@@ -71,6 +77,13 @@ object PreferenciasAssistenteEv {
 
     fun definirResponderPorVoz(context: Context, ativo: Boolean) {
         salvarBoolean(context, KEY_RESPONDER_VOZ, ativo) { copy(responderPorVoz = ativo) }
+    }
+
+    fun definirVozEv(context: Context, vozId: String) {
+        val idLimpo = SintetizadorVozEv.obterPerfil(vozId).id
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_VOZ_EV_ID, idLimpo).apply()
+        _estado.value = obter(context).copy(vozEvId = idLimpo)
     }
 
     fun definirEscopoPadrao(context: Context, escopo: EscopoMuse) {

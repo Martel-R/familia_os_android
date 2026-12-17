@@ -1,6 +1,7 @@
 package br.com.raevan.familialm.apresentacao.assistente
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -9,8 +10,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -52,6 +51,7 @@ import br.com.raevan.familialm.dominio.modelos.EstadoAnimacaoAvatar
 import br.com.raevan.familialm.dominio.modelos.MensagemMuse
 import br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv
 import br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv
+import br.com.raevan.familialm.nucleo.assistente.SintetizadorVozEv
 import br.com.raevan.familialm.nucleo.di.ProvedorDependencias
 import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
 import br.com.raevan.familialm.nucleo.tema.TemaHomeHub
@@ -86,6 +86,7 @@ class EvAssistActivity : ComponentActivity() {
         runCatching { CacheConversaEv.inicializar(applicationContext) }
         PreferenciasAssistenteEv.inicializar(applicationContext)
         ServicoWakeWordEv.notificarOverlayVisivel(applicationContext, true)
+        runCatching { getSystemService(NotificationManager::class.java)?.cancel(4211) }
 
         extrairExtrasIntent(intent)
 
@@ -115,6 +116,7 @@ class EvAssistActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ServicoWakeWordEv.notificarOverlayVisivel(applicationContext, true)
+        runCatching { getSystemService(NotificationManager::class.java)?.cancel(4211) }
         extrairExtrasIntent(intent)
         gatilhoNovaIntent.value = System.currentTimeMillis()
     }
@@ -175,7 +177,7 @@ private fun OverlayFlutuanteEv(
     var arquivoAudioRef by remember { mutableStateOf<File?>(null) }
     var jobGravacaoVad by remember { mutableStateOf<Job?>(null) }
     var sttRef by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    var ttsRef by remember { mutableStateOf<TextToSpeech?>(null) }
+    val sintetizadorVoz = remember(contexto) { SintetizadorVozEv(contexto) }
 
     val familiaId = remember {
         runCatching { GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva() }
@@ -197,40 +199,14 @@ private fun OverlayFlutuanteEv(
         }
     }
 
-    // TTS Português-BR para resposta falada imediata
-    DisposableEffect(contexto) {
-        var instTts: TextToSpeech? = null
-        instTts = TextToSpeech(contexto) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                instTts?.language = Locale("pt", "BR")
-                instTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        estadoAvatar = EstadoAnimacaoAvatar.FALANDO
-                        statusSubtitulo = "🔊 Respondendo em voz alta..."
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                        statusSubtitulo = "✅ Pronto • Toque no microfone para continuar"
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                    }
-                })
-            }
-        }
-        ttsRef = instTts
-
+    DisposableEffect(sintetizadorVoz) {
         onDispose {
             jobGravacaoVad?.cancel()
             runCatching { recorderRef?.stop() }
             runCatching { recorderRef?.release() }
             runCatching { arquivoAudioRef?.delete() }
             runCatching { sttRef?.destroy() }
-            instTts.stop()
-            instTts.shutdown()
+            sintetizadorVoz.encerrar()
         }
     }
 
@@ -294,12 +270,17 @@ private fun OverlayFlutuanteEv(
             )
 
             if (prefs.responderPorVoz && resp.resposta.isNotBlank()) {
-                estadoAvatar = EstadoAnimacaoAvatar.FALANDO
-                ttsRef?.speak(
-                    resp.resposta,
-                    TextToSpeech.QUEUE_FLUSH,
-                    null,
-                    "ev_overlay_${System.currentTimeMillis()}"
+                sintetizadorVoz.falar(
+                    texto = resp.resposta,
+                    vozId = prefs.vozEvId,
+                    aoIniciar = {
+                        estadoAvatar = EstadoAnimacaoAvatar.FALANDO
+                        statusSubtitulo = "🔊 Falando com você..."
+                    },
+                    aoConcluir = {
+                        estadoAvatar = EstadoAnimacaoAvatar.IDLE
+                        statusSubtitulo = "✨ Pronta • Toque no microfone para continuar"
+                    }
                 )
             } else {
                 estadoAvatar = EstadoAnimacaoAvatar.COMEMORANDO

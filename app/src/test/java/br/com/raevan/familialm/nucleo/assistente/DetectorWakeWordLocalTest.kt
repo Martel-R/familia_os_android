@@ -10,6 +10,11 @@ class DetectorWakeWordLocalTest {
     @Test
     fun `detecta Oi Ev e Ei Ev isolados e com variacoes foneticas`() {
         assertTrue(DetectorWakeWordLocal.analisar("Oi Ev").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Ok Ev").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("ok e v").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Oquei Ev").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("o que e v").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Ok Hebi").detectado)
         assertTrue(DetectorWakeWordLocal.analisar("Ei Ev!").detectado)
         assertTrue(DetectorWakeWordLocal.analisar("Ok Eve").detectado)
         assertTrue(DetectorWakeWordLocal.analisar("Olá Evi").detectado)

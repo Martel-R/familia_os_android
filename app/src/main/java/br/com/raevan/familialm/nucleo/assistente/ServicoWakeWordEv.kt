@@ -38,9 +38,18 @@ class ServicoWakeWordEv : Service() {
     private var pausadoTemporariamente = false
     private var destruido = false
     private var ultimoAcionamentoMs = 0L
+    private var ultimoParcialDetectado: String? = null
 
     private val runnableReiniciarEscuta = Runnable {
         iniciarCicloEscutaLocal()
+    }
+
+    private val runnableDispararParcial = Runnable {
+        val parcial = ultimoParcialDetectado
+        if (!parcial.isNullOrBlank() && !pausadoTemporariamente && !destruido) {
+            ultimoParcialDetectado = null
+            processarCandidatos(listOf(parcial), parcial = true)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -119,21 +128,24 @@ class ServicoWakeWordEv : Service() {
             val intentRec = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
+            ultimoParcialDetectado = null
             escutandoCiclo = true
             recognizer?.startListening(intentRec)
         } catch (_: Exception) {
             escutandoCiclo = false
-            recriarRecognizerEAgendar(1800L)
+            recriarRecognizerEAgendar(1500L)
         }
     }
 
     private fun pararCicloAtual() {
         handlerPrincipal.removeCallbacks(runnableReiniciarEscuta)
+        handlerPrincipal.removeCallbacks(runnableDispararParcial)
+        ultimoParcialDetectado = null
         escutandoCiclo = false
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
@@ -163,12 +175,20 @@ class ServicoWakeWordEv : Service() {
 
         override fun onError(error: Int) {
             escutandoCiclo = false
+            handlerPrincipal.removeCallbacks(runnableDispararParcial)
+            val parcialPendente = ultimoParcialDetectado
+            ultimoParcialDetectado = null
+            if (!parcialPendente.isNullOrBlank()) {
+                if (processarCandidatos(listOf(parcialPendente), parcial = true)) {
+                    return
+                }
+            }
             if (destruido || pausadoTemporariamente) return
             val atraso = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 350L
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1600L
-                else -> 1200L
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 280L
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1400L
+                else -> 950L
             }
             if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) {
                 recriarRecognizerEAgendar(atraso)
@@ -179,20 +199,29 @@ class ServicoWakeWordEv : Service() {
 
         override fun onResults(results: Bundle?) {
             escutandoCiclo = false
-            val candidatos = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            handlerPrincipal.removeCallbacks(runnableDispararParcial)
+            val parcialSalvo = ultimoParcialDetectado
+            ultimoParcialDetectado = null
+            val candidatos = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().toMutableList()
+            if (!parcialSalvo.isNullOrBlank()) {
+                candidatos.add(parcialSalvo)
+            }
             if (!processarCandidatos(candidatos, parcial = false)) {
-                agendarProximoCiclo(300L)
+                agendarProximoCiclo(250L)
             }
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             val candidatos = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-            // Em resultado parcial só dispara imediato quando o usuário disse apenas "Oi Ev" / "Ei Ev" sem continuação,
-            // ou aguardamos o onResults caso esteja falando uma frase completa ("Oi Ev desliga a luz...").
             for (texto in candidatos) {
                 val analise = DetectorWakeWordLocal.analisar(texto)
-                if (analise.detectado && analise.comandoDireto.isBlank() && texto.trim().split(" ").size <= 2) {
-                    // Aguarda onResults curto para capturar possível comando na mesma frase
+                if (analise.detectado) {
+                    ultimoParcialDetectado = texto
+                    handlerPrincipal.removeCallbacks(runnableDispararParcial)
+                    // Se o usuário falou só "Ok Ev" / "Oi Ev" e pausou, aciona rápido em 680ms com Plim-Plim!
+                    // Se ele continuar falando o comando na mesma frase, o timer se renova até concluir.
+                    val esperaMs = if (analise.comandoDireto.isBlank()) 680L else 1150L
+                    handlerPrincipal.postDelayed(runnableDispararParcial, esperaMs)
                     return
                 }
             }
@@ -203,7 +232,7 @@ class ServicoWakeWordEv : Service() {
 
     private fun processarCandidatos(candidatos: List<String>, parcial: Boolean): Boolean {
         val agora = System.currentTimeMillis()
-        if (agora - ultimoAcionamentoMs < 2200L) return false
+        if (agora - ultimoAcionamentoMs < 2000L) return false
 
         for (frase in candidatos) {
             val res = DetectorWakeWordLocal.analisar(frase)
@@ -211,6 +240,9 @@ class ServicoWakeWordEv : Service() {
                 ultimoAcionamentoMs = agora
                 pausadoTemporariamente = true
                 pararCicloAtual()
+
+                // Retorno IMEDIATO ao usuário: Som Fofinho "Plim-Plim ✨" + Vibração Dupla!
+                SintetizadorVozEv.tocarSinalAcionamentoOkEv()
                 vibrarConfirmacaoCurta()
 
                 val intentOverlay = Intent(this, EvAssistActivity::class.java).apply {
@@ -221,10 +253,38 @@ class ServicoWakeWordEv : Service() {
                     }
                 }
                 runCatching { startActivity(intentOverlay) }
+                dispararAlertaAcionamentoFullScreen(intentOverlay, res.comandoDireto)
                 return true
             }
         }
         return false
+    }
+
+    private fun dispararAlertaAcionamentoFullScreen(intentOverlay: Intent, comandoDireto: String) {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            val piOverlay = PendingIntent.getActivity(
+                this,
+                4299,
+                intentOverlay,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(this, CANAL_ACIONAMENTO_ID)
+                .setSmallIcon(R.drawable.ic_ev_mic_tile)
+                .setContentTitle("✨ Ev está te ouvindo!")
+                .setContentText(
+                    if (comandoDireto.isNotBlank()) "Processando: \"$comandoDireto\""
+                    else "Toque aqui caso a janela da Ev não tenha subido automaticamente"
+                )
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setFullScreenIntent(piOverlay, true)
+                .setContentIntent(piOverlay)
+                .setAutoCancel(true)
+                .setTimeoutAfter(4500L)
+                .build()
+            nm.notify(NOTIF_ACIONAMENTO_ID, notif)
+        }
     }
 
     private fun vibrarConfirmacaoCurta() {
@@ -235,7 +295,7 @@ class ServicoWakeWordEv : Service() {
                 @Suppress("DEPRECATION")
                 getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
-            vibrator?.vibrate(VibrationEffect.createOneShot(55L, VibrationEffect.DEFAULT_AMPLITUDE))
+            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 65L, 45L, 95L), -1))
         }
     }
 
@@ -243,13 +303,23 @@ class ServicoWakeWordEv : Service() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val canal = NotificationChannel(
             CANAL_ID,
-            "Ev • Escuta Mãos-Livres ('Oi Ev')",
+            "Ev • Escuta Mãos-Livres ('Ok Ev' / 'Oi Ev')",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Mantém a Ev pronta para responder ao comando de voz 'Oi Ev' ou 'Ei Ev'."
+            description = "Mantém a Ev pronta para responder ao comando de voz 'Ok Ev' ou 'Oi Ev'."
             setShowBadge(false)
         }
+        val canalAcionamento = NotificationChannel(
+            CANAL_ACIONAMENTO_ID,
+            "Ev • Acionamento Instantâneo por Voz",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Exibe a Ev imediatamente na tela ao ouvir 'Ok Ev'."
+            enableVibration(true)
+            setSound(null, null)
+        }
         nm.createNotificationChannel(canal)
+        nm.createNotificationChannel(canalAcionamento)
     }
 
     private fun construirNotificacao(): Notification {
@@ -304,7 +374,9 @@ class ServicoWakeWordEv : Service() {
 
     companion object {
         private const val CANAL_ID = "ev_wake_word_handsfree_channel"
+        private const val CANAL_ACIONAMENTO_ID = "ev_wake_word_trigger_high_channel"
         private const val NOTIF_ID = 4210
+        private const val NOTIF_ACIONAMENTO_ID = 4211
 
         const val ACTION_INICIAR_WAKE_WORD = "br.com.raevan.familialm.ACTION_INICIAR_WAKE_WORD"
         const val ACTION_PARAR_WAKE_WORD = "br.com.raevan.familialm.ACTION_PARAR_WAKE_WORD"

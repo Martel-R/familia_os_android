@@ -109,7 +109,7 @@ fun BotaoChatFlutuanteIa(
 
         Dialog(
             onDismissRequest = { aberto = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
             Surface(
                 shape = RoundedCornerShape(26.dp),
@@ -117,6 +117,7 @@ fun BotaoChatFlutuanteIa(
                 border = BorderStroke(1.dp, BordaClara),
                 shadowElevation = 14.dp,
                 modifier = Modifier
+                    .imePadding()
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.82f)
             ) {

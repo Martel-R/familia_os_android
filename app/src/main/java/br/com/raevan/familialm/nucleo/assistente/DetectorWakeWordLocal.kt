@@ -17,10 +17,13 @@ data class ResultadoWakeWord(
 object DetectorWakeWordLocal {
 
     private val PREFIXOS_SAUDACAO = listOf(
-        "ei",
-        "oi",
         "ok",
         "okay",
+        "okey",
+        "oquei",
+        "o que",
+        "oi",
+        "ei",
         "hey",
         "ola",
         "e ai",
@@ -28,16 +31,22 @@ object DetectorWakeWordLocal {
         "acorda"
     )
 
-    // Variações fonéticas comuns geradas pelo motor STT offline PT-BR ao pronunciar "Ev"
+    // Variações fonéticas comuns geradas pelo motor STT PT-BR (Google / Samsung) ao pronunciar "Ev"
     private val VARIACOES_FONETICAS_EV = listOf(
         "ev",
         "eve",
         "evi",
         "evy",
         "eva",
+        "e v",
+        "eh v",
         "hevi",
         "heavy",
-        "ever"
+        "hebi",
+        "heb",
+        "ever",
+        "ivy",
+        "ivi"
     )
 
     private val REGEX_GATILHOS: List<Pair<String, Regex>> by lazy {

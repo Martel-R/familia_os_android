@@ -2,12 +2,17 @@ package br.com.raevan.familialm.apresentacao.navegacao
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,11 +133,15 @@ fun EstruturaNavegacaoPrincipal() {
         else -> DestinoNavegacao.Login.rota
     }
 
+    val densidade = LocalDensity.current
+    val tecladoVisivel = WindowInsets.ime.getBottom(densidade) > 0
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
-            if (rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
+            if (!tecladoVisivel && rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
                 Column {
                     HorizontalDivider(thickness = 1.dp, color = BordaClara)
                     NavigationBar(
@@ -177,7 +186,11 @@ fun EstruturaNavegacaoPrincipal() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(preenchimento)
+                .padding(
+                    top = preenchimento.calculateTopPadding(),
+                    bottom = if (tecladoVisivel) 0.dp else preenchimento.calculateBottomPadding()
+                )
+                .imePadding()
         ) {
         NavHost(
             navController = controladorNavegacao,
@@ -305,7 +318,8 @@ fun EstruturaNavegacaoPrincipal() {
             }
         }
 
-        if (rotaAtual != DestinoNavegacao.Login.rota &&
+        if (!tecladoVisivel &&
+            rotaAtual != DestinoNavegacao.Login.rota &&
             rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota &&
             rotaAtual != DestinoNavegacao.Muse.rota
         ) {

@@ -25,6 +25,12 @@ class MainActivity : FragmentActivity() {
         try {
             GerenciadorNotificacoes.inicializarCanais(this)
             GerenciadorNotificacoes.agendarLembreteRotinasDiarias(this, 8, 30)
+            val prefsEv = br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv.inicializar(this)
+            if (prefsEv.wakeWordManualAtivo &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            ) {
+                br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv.iniciar(this)
+            }
         } catch (_: Throwable) {}
 
         setContent {
