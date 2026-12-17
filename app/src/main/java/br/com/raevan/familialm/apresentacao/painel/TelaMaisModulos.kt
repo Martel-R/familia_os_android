@@ -19,6 +19,7 @@ import br.com.raevan.familialm.apresentacao.componentes.CartaoItemModulo
 import br.com.raevan.familialm.nucleo.atualizacao.DialogoAtualizacaoApp
 import br.com.raevan.familialm.nucleo.atualizacao.GerenciadorAtualizacaoApp
 import br.com.raevan.familialm.nucleo.atualizacao.InfoVersaoRemota
+import br.com.raevan.familialm.nucleo.auto.NotificadorAutoEv
 import br.com.raevan.familialm.nucleo.tema.*
 import kotlinx.coroutines.launch
 
@@ -56,20 +57,27 @@ fun TelaMaisModulos(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "A Ev já está integrada nativamente ao Android Auto deste aplicativo! No painel do carro você pode conversar por voz livre, checar a casa, agenda, finanças Pluggy e e-mails.",
+                        text = "Agora a Ev usa o motor automotivo MediaBrowserService + Mensagens de Voz (100% compatível com veículos reais mesmo instalado fora da Play Store!). Ela aparece na grade de apps e até em tela dividida ao lado do Waze/Google Maps.",
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "🎵 Controle Inteligente de Música: quando você fala com a Ev ou ela responde, a música do Spotify/YouTube Music pausa automaticamente e volta a tocar sozinha assim que a conversa termina!",
+                        text = "✅ Passo Único Obrigatório no Celular (para APKs fora da Play Store):\n1. Toque em 'Abrir Config. Android Auto' abaixo.\n2. Role até o fim e toque 10 vezes em 'Versão' até ativar o Modo Desenvolvedor.\n3. Toque nos 3 pontinhos ⋮ (canto superior direito) > 'Configurações do desenvolvedor' e marque 'Fontes desconhecidas'.\n4. Reconecte o celular ao carro (e confira em 'Personalizar inicializador' se o ícone 'Ev' está marcado).",
                         fontSize = 12.sp,
-                        color = VerdeEsmeralda,
-                        fontWeight = FontWeight.SemiBold
+                        color = TextoPrimarioClaro,
+                        fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        text = "💡 Dica importante (APK instalado fora da Play Store): para o ícone da Ev aparecer na multimídia do carro, abra as Configurações do Android Auto no celular, role até 'Versão' (toque 10x para ativar Modo Desenvolvedor), toque nos 3 pontinhos ⋮ > 'Configurações do desenvolvedor' e marque 'Fontes desconhecidas'.",
-                        fontSize = 12.sp,
-                        color = TextoSecundarioClaro
-                    )
+                    OutlinedButton(
+                        onClick = {
+                            NotificadorAutoEv.enviarMensagemParaCarro(
+                                context = contexto,
+                                textoEv = "Oi! Estou conectada ao Android Auto. Toque em Responder na tela do carro para falar comigo!"
+                            )
+                            exibirDialogoAndroidAuto = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("💬 Testar Pop-up de Voz no Carro Agora", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             confirmButton = {

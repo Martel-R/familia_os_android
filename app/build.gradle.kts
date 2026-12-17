@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.familialm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 24
-        versionName = "4.4.0-openfinance-auto"
+        versionCode = 25
+        versionName = "4.4.1-android-auto"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -90,8 +90,8 @@ dependencies {
     // Leitura e Geração de QR Code Wi-Fi (ZXing Core)
     implementation("com.google.zxing:core:3.5.3")
 
-    // Android Auto Oficial (Car App Library) para conversar com a Ev no carro
-    implementation("androidx.car.app:app:1.4.0")
+    // Android Auto em Veículos Reais (MediaBrowserServiceCompat + MediaSessionCompat, compatível com APK OTA fora da Play Store)
+    implementation("androidx.media:media:1.7.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

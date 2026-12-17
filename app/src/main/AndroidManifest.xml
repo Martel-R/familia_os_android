@@ -50,26 +50,40 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FamiliaLM">
 
-        <!-- Metadados Oficiais do Android Auto -->
+        <!-- Metadados Oficiais do Android Auto (Mídia + Notificações de Voz em Veículos Reais) -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_ev_mic_tile" />
 
-        <!-- Serviço Oficial da Ev Soberana no Android Auto -->
+        <!-- Serviço de Mídia/Voz da Ev Soberana no Android Auto (Launcher do Carro + Split-Screen Waze/Maps) -->
         <service
-            android:name=".nucleo.auto.EvCarAppService"
+            android:name=".nucleo.auto.EvAutoMediaBrowserService"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/ev_assistente_nome">
             <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.IOT" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Receptor de Botões de Mídia do Volante (Android Auto) -->
+        <receiver
+            android:name="androidx.media.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Receptor de Respostas por Voz do Android Auto (MessagingStyle RemoteInput) -->
+        <receiver
+            android:name=".nucleo.auto.ReceptorMensagemAutoEv"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name=".nucleo.notificacoes.ReceptorAlarmeFamilia"
