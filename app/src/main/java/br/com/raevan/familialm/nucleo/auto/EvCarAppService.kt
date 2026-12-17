@@ -128,7 +128,7 @@ class TelaEvAndroidAuto(carContext: CarContext) : Screen(carContext) {
                 .setTitle(statusCabecalho)
                 .addText(ultimaPergunta.take(90))
                 .addText(ultimaResposta.replace("\n", " ").take(140))
-                .setIcon(iconeEv)
+                .setImage(iconeEv)
                 .setOnClickListener {
                     if (falandoAgora || ouvindoAgora) {
                         interromperEVoltarMusica()
