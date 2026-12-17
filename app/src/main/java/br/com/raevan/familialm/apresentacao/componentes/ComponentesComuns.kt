@@ -359,14 +359,43 @@ fun DialogoEspacoFamiliaMultiTenant(
     )
 }
 
-fun rotuloMesAtualPtBr(curto: Boolean = false): String {
-    val ym = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem"))
+fun rotuloMesPtBr(mesYm: String? = null, curto: Boolean = false): String {
+    val ym = runCatching {
+        if (!mesYm.isNullOrBlank() && mesYm.matches(Regex("^\\d{4}-\\d{2}$"))) {
+            java.time.YearMonth.parse(mesYm)
+        } else {
+            java.time.YearMonth.now(java.time.ZoneId.of("America/Belem"))
+        }
+    }.getOrElse {
+        java.time.YearMonth.now(java.time.ZoneId.of("America/Belem"))
+    }
     val nomes = listOf(
         "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
     )
     val nome = nomes.getOrElse(ym.monthValue - 1) { ym.monthValue.toString() }
     return if (curto) "${nome.take(3)}/${ym.year}" else "$nome de ${ym.year}"
+}
+
+fun rotuloMesAtualPtBr(curto: Boolean = false): String = rotuloMesPtBr(null, curto)
+
+fun limparObservacaoFinanceira(obs: String?): String? {
+    if (obs.isNullOrBlank()) return null
+    val temPluggy = obs.contains("SECURO_TX", ignoreCase = true) || obs.contains("Pluggy", ignoreCase = true)
+    val temEmail = obs.contains("EMAIL:", ignoreCase = true) || obs.contains("Gmail", ignoreCase = true)
+    val limpo = obs
+        .replace(Regex("\\[SECURO_TX:[^\\]]+\\]"), "")
+        .replace(Regex("\\[EMAIL:[^\\]]+\\]"), "")
+        .replace(Regex("\\[FORNECEDOR:[^\\]]+\\]"), "")
+        .replace(Regex("\\[THREAD:[^\\]]+\\]"), "")
+        .replace(Regex("\\s{2,}"), " ")
+        .trim()
+    return when {
+        limpo.isNotBlank() -> limpo
+        temPluggy -> "🏦 Open Finance • Pluggy"
+        temEmail -> "📧 Importado do Gmail"
+        else -> null
+    }
 }
 
 @Composable
@@ -376,9 +405,10 @@ fun CartaoResumoFinanceiro(
     despesasPendentes: Double,
     modifier: Modifier = Modifier,
     despesasPagas: Double? = null,
+    rotuloMesOverride: String? = null,
     aoClicarVerDetalhes: () -> Unit = {}
 ) {
-    val mesCurto = remember { rotuloMesAtualPtBr(curto = true) }
+    val mesCurto = rotuloMesOverride ?: remember { rotuloMesAtualPtBr(curto = true) }
     Surface(
         onClick = aoClicarVerDetalhes,
         modifier = modifier.fillMaxWidth(),
@@ -520,10 +550,11 @@ fun CartaoResumoFinanceiro(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "A Pagar (${mesCurto.take(3)})",
+                                text = "A Pagar",
                                 color = VermelhoAlerta,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))

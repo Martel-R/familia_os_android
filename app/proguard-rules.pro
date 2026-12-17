@@ -32,3 +32,5 @@
 -keep class androidx.lifecycle.** { *; }
 -keep class androidx.startup.** { *; }
 -keep class com.google.zxing.** { *; }
+-keep class androidx.car.app.** { *; }
+-dontwarn androidx.car.app.**

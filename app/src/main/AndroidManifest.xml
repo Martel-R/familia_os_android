@@ -50,6 +50,27 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FamiliaLM">
 
+        <!-- Metadados Oficiais do Android Auto -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- Serviço Oficial da Ev Soberana no Android Auto -->
+        <service
+            android:name=".nucleo.auto.EvCarAppService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/ev_assistente_nome">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".nucleo.notificacoes.ReceptorAlarmeFamilia"
             android:enabled="true"

@@ -2,7 +2,9 @@ package br.com.raevan.familialm.nucleo.assistente
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Handler
@@ -10,10 +12,12 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -169,14 +173,63 @@ class SintetizadorVozEv(context: Context) {
     }
 
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var jobAtual: Job? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var audioFocusRequestAtual: AudioFocusRequest? = null
+    private var focoAudioAtivo = false
     private var ttsFallback: TextToSpeech? = null
     private var ttsPronto = false
     private var callbackInicioAtual: (() -> Unit)? = null
     private var callbackFimAtual: (() -> Unit)? = null
+
+    /**
+     * Pausa (ou baixa o volume) da música do Spotify / YouTube Music / Bluetooth / Android Auto
+     * enquanto o usuário conversa com a Ev, permitindo retomada automática ao encerrar a conversa.
+     */
+    fun solicitarFocoParaConversa() {
+        if (focoAudioAtivo) return
+        runCatching {
+            val am = audioManager ?: return
+            val pausar = PreferenciasAssistenteEv.obter(appContext).pausarMusicaDuranteConversa
+            val tipoFoco = if (pausar) {
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            } else {
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            }
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(tipoFoco)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(pausar)
+                .setOnAudioFocusChangeListener { /* Mantemos estado limpo */ }
+                .build()
+            val res = am.requestAudioFocus(req)
+            if (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                audioFocusRequestAtual = req
+                focoAudioAtivo = true
+            }
+        }
+    }
+
+    /**
+     * Devolve o foco de áudio ao sistema para que o player de música volte a tocar sozinho!
+     */
+    fun liberarFocoParaRetomarMusica() {
+        runCatching {
+            val am = audioManager
+            val req = audioFocusRequestAtual
+            if (am != null && req != null) {
+                am.abandonAudioFocusRequest(req)
+            }
+        }
+        audioFocusRequestAtual = null
+        focoAudioAtivo = false
+    }
 
     init {
         ttsFallback = TextToSpeech(appContext) { status ->
@@ -226,34 +279,113 @@ class SintetizadorVozEv(context: Context) {
         }
     }
 
+    private fun dividirPrimeiraFrase(textoLimpo: String): Pair<String, String> {
+        if (textoLimpo.length <= 135) return textoLimpo to ""
+        val regex = Regex("^(.{20,175}?[.!?])(?:\\s+|$)(.*)$")
+        val match = regex.find(textoLimpo)
+        if (match != null) {
+            return match.groupValues[1].trim() to match.groupValues[2].trim()
+        }
+        val corte = textoLimpo.take(140).substringBeforeLast(" ", textoLimpo.take(140)).trim()
+        val resto = textoLimpo.drop(corte.length).trim()
+        return corte to resto
+    }
+
     fun falar(
         texto: String,
         vozId: String? = null,
+        audioPrimeiraFraseB64: String? = null,
+        textoRestanteOverride: String? = null,
+        liberarMusicaAoTerminar: Boolean = false,
         aoIniciar: (() -> Unit)? = null,
         aoConcluir: (() -> Unit)? = null
     ) {
-        parar()
+        parar(manterFocoAudio = true)
         val textoLimpo = limparTextoParaFala(texto)
         if (textoLimpo.isBlank()) {
+            if (liberarMusicaAoTerminar) liberarFocoParaRetomarMusica()
             aoConcluir?.invoke()
             return
         }
 
+        solicitarFocoParaConversa()
+
         val perfil = obterPerfil(vozId ?: PreferenciasAssistenteEv.obter(appContext).vozEvId)
+        val aoConcluirFinal: () -> Unit = {
+            if (liberarMusicaAoTerminar) {
+                liberarFocoParaRetomarMusica()
+            }
+            aoConcluir?.invoke()
+        }
         callbackInicioAtual = aoIniciar
-        callbackFimAtual = aoConcluir
+        callbackFimAtual = aoConcluirFinal
 
         jobAtual = scope.launch {
-            val arquivoMp3 = obterOuBaixarMp3Neural(textoLimpo, perfil.id)
+            // 1. Caminho Ultra-Rápido: 1ª frase já veio sintetizada em Base64 junto com /api/muse/agent (0ms de rede TTS!)
+            if (!audioPrimeiraFraseB64.isNullOrBlank()) {
+                val arqPrimeira = salvarMp3InlineCache(audioPrimeiraFraseB64, perfil.id, textoLimpo.take(64))
+                val restanteLimpo = limparTextoParaFala(textoRestanteOverride.orEmpty())
+                val deferredRestante = if (restanteLimpo.isNotBlank()) {
+                    async { obterOuBaixarMp3Neural(restanteLimpo, perfil.id) }
+                } else null
+
+                if (arqPrimeira != null && arqPrimeira.exists() && arqPrimeira.length() > 200L) {
+                    withContext(Dispatchers.Main) {
+                        tocarArquivoMp3ComEncadeamento(
+                            arquivoPrincipal = arqPrimeira,
+                            perfil = perfil,
+                            textoFallback = textoLimpo,
+                            obterProximoArquivo = if (deferredRestante != null) {
+                                { deferredRestante.await() to restanteLimpo }
+                            } else null,
+                            aoConcluirTudo = aoConcluirFinal
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            // 2. Sentence-Streaming Local: divide na 1ª frase curta para começar a falar em ~250ms enquanto baixa o resto!
+            val (primeiraFrase, restante) = dividirPrimeiraFrase(textoLimpo)
+            val deferredRestante = if (restante.isNotBlank()) {
+                async { obterOuBaixarMp3Neural(restante, perfil.id) }
+            } else null
+
+            val arquivoMp3 = obterOuBaixarMp3Neural(primeiraFrase, perfil.id)
             if (arquivoMp3 != null && arquivoMp3.exists() && arquivoMp3.length() > 200L) {
                 withContext(Dispatchers.Main) {
-                    tocarArquivoMp3(arquivoMp3, perfil, textoLimpo)
+                    tocarArquivoMp3ComEncadeamento(
+                        arquivoPrincipal = arquivoMp3,
+                        perfil = perfil,
+                        textoFallback = textoLimpo,
+                        obterProximoArquivo = if (deferredRestante != null) {
+                            { deferredRestante.await() to restante }
+                        } else null,
+                        aoConcluirTudo = aoConcluirFinal
+                    )
                 }
             } else {
+                deferredRestante?.cancel()
                 withContext(Dispatchers.Main) {
                     falarComFallbackOfflineFofinho(textoLimpo, perfil)
                 }
             }
+        }
+    }
+
+    private fun salvarMp3InlineCache(b64: String, vozId: String, semente: String): File? {
+        return try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            if (bytes.size <= 200) return null
+            val pastaCache = File(appContext.cacheDir, "ev_tts_cache").apply { mkdirs() }
+            val hash = sha256Hex("inline|$vozId|$semente|${bytes.size}")
+            val destino = File(pastaCache, "$hash.mp3")
+            if (!destino.exists() || destino.length() != bytes.size.toLong()) {
+                destino.writeBytes(bytes)
+            }
+            destino
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -292,24 +424,56 @@ class SintetizadorVozEv(context: Context) {
         }
     }
 
-    private fun tocarArquivoMp3(arquivo: File, perfil: PerfilVozEv, textoFallback: String) {
+    private fun tocarArquivoMp3ComEncadeamento(
+        arquivoPrincipal: File,
+        perfil: PerfilVozEv,
+        textoFallback: String,
+        obterProximoArquivo: (suspend () -> Pair<File?, String>)? = null,
+        jaNotificouInicio: Boolean = false,
+        aoConcluirTudo: () -> Unit
+    ) {
         try {
             liberarMediaPlayer()
             val mp = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
-                setDataSource(arquivo.absolutePath)
+                setDataSource(arquivoPrincipal.absolutePath)
                 setOnPreparedListener { player ->
-                    callbackInicioAtual?.invoke()
+                    if (!jaNotificouInicio) {
+                        callbackInicioAtual?.invoke()
+                    }
                     player.start()
                 }
                 setOnCompletionListener {
                     liberarMediaPlayer()
-                    callbackFimAtual?.invoke()
+                    if (obterProximoArquivo != null) {
+                        jobAtual = scope.launch {
+                            val (proxArq, proxTexto) = runCatching { obterProximoArquivo() }
+                                .getOrDefault(null to "")
+                            withContext(Dispatchers.Main) {
+                                if (proxArq != null && proxArq.exists() && proxArq.length() > 200L) {
+                                    tocarArquivoMp3ComEncadeamento(
+                                        arquivoPrincipal = proxArq,
+                                        perfil = perfil,
+                                        textoFallback = proxTexto,
+                                        obterProximoArquivo = null,
+                                        jaNotificouInicio = true,
+                                        aoConcluirTudo = aoConcluirTudo
+                                    )
+                                } else if (proxTexto.isNotBlank()) {
+                                    falarComFallbackOfflineFofinho(proxTexto, perfil)
+                                } else {
+                                    aoConcluirTudo()
+                                }
+                            }
+                        }
+                    } else {
+                        aoConcluirTudo()
+                    }
                 }
                 setOnErrorListener { _, _, _ ->
                     liberarMediaPlayer()
@@ -327,6 +491,12 @@ class SintetizadorVozEv(context: Context) {
     private fun falarComFallbackOfflineFofinho(textoLimpo: String, perfil: PerfilVozEv) {
         val tts = ttsFallback
         if (tts != null && ttsPronto) {
+            tts.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
             tts.setPitch(perfil.pitchOffline)
             tts.setSpeechRate(perfil.rateOffline)
             tts.speak(textoLimpo, TextToSpeech.QUEUE_FLUSH, null, "ev_off_${System.currentTimeMillis()}")
@@ -335,15 +505,18 @@ class SintetizadorVozEv(context: Context) {
         }
     }
 
-    fun parar() {
+    fun parar(manterFocoAudio: Boolean = false) {
         jobAtual?.cancel()
         jobAtual = null
         liberarMediaPlayer()
         runCatching { ttsFallback?.stop() }
+        if (!manterFocoAudio) {
+            liberarFocoParaRetomarMusica()
+        }
     }
 
     fun encerrar() {
-        parar()
+        parar(manterFocoAudio = false)
         runCatching { ttsFallback?.shutdown() }
         ttsFallback = null
     }

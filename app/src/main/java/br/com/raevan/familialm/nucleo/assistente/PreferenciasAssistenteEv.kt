@@ -12,6 +12,7 @@ data class ConfigAssistenteEv(
     val autoAtivarNoBluetooth: Boolean = true,
     val preferirWhisperPrivado: Boolean = true,
     val responderPorVoz: Boolean = true,
+    val pausarMusicaDuranteConversa: Boolean = true,
     val vozEvId: String = SintetizadorVozEv.VOZ_PADRAO_ID,
     val escopoPadrao: EscopoMuse = EscopoMuse.FAMILIA,
     val servicoEscutaRodando: Boolean = false,
@@ -25,6 +26,7 @@ object PreferenciasAssistenteEv {
     private const val KEY_AUTO_BLUETOOTH = "auto_ativar_bluetooth"
     private const val KEY_WHISPER_PRIVADO = "preferir_whisper_privado"
     private const val KEY_RESPONDER_VOZ = "responder_por_voz"
+    private const val KEY_PAUSAR_MUSICA = "pausar_musica_durante_conversa"
     private const val KEY_VOZ_EV_ID = "voz_ev_id"
     private const val KEY_ESCOPO_PADRAO = "escopo_padrao"
 
@@ -47,6 +49,7 @@ object PreferenciasAssistenteEv {
             autoAtivarNoBluetooth = prefs.getBoolean(KEY_AUTO_BLUETOOTH, true),
             preferirWhisperPrivado = prefs.getBoolean(KEY_WHISPER_PRIVADO, true),
             responderPorVoz = prefs.getBoolean(KEY_RESPONDER_VOZ, true),
+            pausarMusicaDuranteConversa = prefs.getBoolean(KEY_PAUSAR_MUSICA, true),
             vozEvId = vozSalva,
             escopoPadrao = escopoSalvo
         )
@@ -77,6 +80,10 @@ object PreferenciasAssistenteEv {
 
     fun definirResponderPorVoz(context: Context, ativo: Boolean) {
         salvarBoolean(context, KEY_RESPONDER_VOZ, ativo) { copy(responderPorVoz = ativo) }
+    }
+
+    fun definirPausarMusicaDuranteConversa(context: Context, ativo: Boolean) {
+        salvarBoolean(context, KEY_PAUSAR_MUSICA, ativo) { copy(pausarMusicaDuranteConversa = ativo) }
     }
 
     fun definirVozEv(context: Context, vozId: String) {

@@ -56,6 +56,16 @@ data class CofrinhoDto(
 )
 
 @Serializable
+data class ContaBancariaDto(
+    val id: String,
+    @SerialName("familia_id") val familiaId: String? = null,
+    val nome: String = "",
+    val instituicao: String? = null,
+    @SerialName("saldo_atual") val saldoAtual: Double = 0.0,
+    val cor: String? = null
+)
+
+@Serializable
 data class TarefaRotinaDto(
     val id: String,
     @SerialName("familia_id") val familiaId: String? = null,

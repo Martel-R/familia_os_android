@@ -20,7 +20,33 @@ data class RespostaAgenteMuse(
     val piiMascarado: Boolean = false,
     val criouAprovacao: Boolean = false,
     val criouMissao: Boolean = false,
-    val criouEspaco: Boolean = false
+    val criouEspaco: Boolean = false,
+    val audioPrimeiraFraseB64: String? = null,
+    val textoRestanteTts: String? = null
+)
+
+data class CartaoOpenFinanceInfo(
+    val id: String,
+    val nome: String,
+    val faturaAtual: Double
+)
+
+data class StatusOpenFinanceInfo(
+    val configurado: Boolean = false,
+    val online: Boolean = false,
+    val publicUrl: String = "https://bank.raevan.com.br",
+    val lastSyncAt: String? = null,
+    val totalConexoesPluggy: Int = 0,
+    val saldoCaixaRemoto: Double = 0.0,
+    val cartoesCredito: List<CartaoOpenFinanceInfo> = emptyList()
+)
+
+data class ResultadoSyncOpenFinance(
+    val sucesso: Boolean,
+    val mensagem: String,
+    val novasTransacoes: Int = 0,
+    val transacoesAtualizadas: Int = 0,
+    val contasSincronizadas: Int = 0
 )
 
 object ClienteMuseApi {
@@ -642,7 +668,9 @@ object ClienteMuseApi {
         usuarioPerfil: String,
         escopo: EscopoMuse,
         superficie: String = "android",
-        modoIa: String? = null
+        modoIa: String? = null,
+        incluirAudioTts: Boolean = false,
+        vozId: String? = null
     ): RespostaAgenteMuse = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("mensagem", mensagem)
@@ -653,6 +681,8 @@ object ClienteMuseApi {
             put("escopo", escopo.valorApi)
             put("superficie", superficie)
             if (!modoIa.isNullOrBlank()) put("modo_ia", modoIa)
+            if (incluirAudioTts) put("incluir_audio_tts", true)
+            if (!vozId.isNullOrBlank()) put("voz_id", vozId)
         }
 
         for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
@@ -674,12 +704,14 @@ object ClienteMuseApi {
                                 .ifBlank { json.optString("consulta_realizada", "") }
                                 .takeIf { it.isNotBlank() },
                             provedorIa = json.optString("provedor_ia")
-                                .ifBlank { json.optString("modo_utilizado", "") }
+                                .ifBlank { json.optString("modo_ia_utilizado", json.optString("modo_utilizado", "")) }
                                 .takeIf { it.isNotBlank() },
                             piiMascarado = json.optBoolean("pii_mascarado", false),
                             criouAprovacao = json.has("aprovacao") && !json.isNull("aprovacao"),
                             criouMissao = json.has("missao") && !json.isNull("missao"),
-                            criouEspaco = json.has("espaco") && !json.isNull("espaco")
+                            criouEspaco = json.has("espaco") && !json.isNull("espaco"),
+                            audioPrimeiraFraseB64 = json.optString("audio_primeira_frase_b64").takeIf { it.isNotBlank() },
+                            textoRestanteTts = json.optString("texto_restante_tts").takeIf { it.isNotBlank() }
                         )
                     }
                 } catch (_: Exception) {}
@@ -944,6 +976,87 @@ object ClienteMuseApi {
             headersExtras = headersSupabase("return=minimal")
         )
         apagadoApi || (rSupa != null && rSupa.first in 200..299)
+    }
+
+    suspend fun obterStatusOpenFinance(
+        familiaId: String
+    ): StatusOpenFinanceInfo = withContext(Dispatchers.IO) {
+        val qs = "familia_id=${encodeParam(familiaId)}"
+        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+            val resp = requisicaoHttp(
+                "$base/api/muse/finance/openfinance/status?$qs",
+                metodo = "GET",
+                timeoutLeituraMs = 12000
+            )
+            if (resp != null && resp.first in 200..299 && resp.second.isNotBlank()) {
+                try {
+                    val j = JSONObject(resp.second)
+                    val conns = j.optJSONArray("conexoes_pluggy")
+                    val cartoesArr = j.optJSONArray("cartoes_credito")
+                    val cartoes = mutableListOf<CartaoOpenFinanceInfo>()
+                    if (cartoesArr != null) {
+                        for (i in 0 until cartoesArr.length()) {
+                            val c = cartoesArr.optJSONObject(i) ?: continue
+                            cartoes.add(
+                                CartaoOpenFinanceInfo(
+                                    id = c.optString("id"),
+                                    nome = c.optString("nome", "Cartão"),
+                                    faturaAtual = c.optDouble("saldo", c.optDouble("fatura_atual", 0.0))
+                                )
+                            )
+                        }
+                    }
+                    val resRem = j.optJSONObject("resumo_remoto")
+                    return@withContext StatusOpenFinanceInfo(
+                        configurado = j.optBoolean("configurado", false),
+                        online = j.optBoolean("online", false),
+                        publicUrl = j.optString("public_url", "https://bank.raevan.com.br"),
+                        lastSyncAt = j.optString("last_sync_at").takeIf { it.isNotBlank() && it != "null" },
+                        totalConexoesPluggy = conns?.length() ?: 0,
+                        saldoCaixaRemoto = resRem?.optDouble("saldo_caixa", 0.0) ?: 0.0,
+                        cartoesCredito = cartoes
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+        StatusOpenFinanceInfo()
+    }
+
+    suspend fun sincronizarOpenFinance(
+        familiaId: String,
+        mes: String,
+        triggerPluggy: Boolean = false
+    ): ResultadoSyncOpenFinance = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("familia_id", familiaId)
+            put("mes", mes)
+            put("trigger_pluggy", triggerPluggy)
+        }
+        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+            val resp = requisicaoHttp(
+                "$base/api/muse/finance/openfinance/sync",
+                metodo = "POST",
+                corpoJson = body.toString(),
+                timeoutLeituraMs = if (triggerPluggy) 45000 else 25000
+            )
+            if (resp != null && resp.first in 200..299 && resp.second.isNotBlank()) {
+                try {
+                    val j = JSONObject(resp.second)
+                    val ok = j.optBoolean("sucesso", false)
+                    return@withContext ResultadoSyncOpenFinance(
+                        sucesso = ok,
+                        mensagem = j.optString("mensagem", if (ok) "Sincronizado com sucesso!" else "Falha na sincronização."),
+                        novasTransacoes = j.optInt("novas_transacoes", 0),
+                        transacoesAtualizadas = j.optInt("transacoes_atualizadas", 0),
+                        contasSincronizadas = j.optInt("contas_sincronizadas", 0)
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+        ResultadoSyncOpenFinance(
+            sucesso = false,
+            mensagem = "Não foi possível conectar ao servidor Open Finance (Pluggy / UseSecuro) agora."
+        )
     }
 
     suspend fun executarCryptoShredding(

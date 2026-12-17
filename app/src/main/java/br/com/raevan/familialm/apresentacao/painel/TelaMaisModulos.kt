@@ -1,5 +1,7 @@
 package br.com.raevan.familialm.apresentacao.painel
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +45,63 @@ fun TelaMaisModulos(
     var verificandoUpdate by remember { mutableStateOf(false) }
     var statusUpdate by remember { mutableStateOf<String?>(null) }
     var infoRemotaParaDialogo by remember { mutableStateOf<InfoVersaoRemota?>(null) }
+    var exibirDialogoAndroidAuto by remember { mutableStateOf(false) }
+
+    if (exibirDialogoAndroidAuto) {
+        AlertDialog(
+            onDismissRequest = { exibirDialogoAndroidAuto = false },
+            title = {
+                Text("🚗 Ev Soberana no Android Auto", fontWeight = FontWeight.ExtraBold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "A Ev já está integrada nativamente ao Android Auto deste aplicativo! No painel do carro você pode conversar por voz livre, checar a casa, agenda, finanças Pluggy e e-mails.",
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "🎵 Controle Inteligente de Música: quando você fala com a Ev ou ela responde, a música do Spotify/YouTube Music pausa automaticamente e volta a tocar sozinha assim que a conversa termina!",
+                        fontSize = 12.sp,
+                        color = VerdeEsmeralda,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "💡 Dica importante (APK instalado fora da Play Store): para o ícone da Ev aparecer na multimídia do carro, abra as Configurações do Android Auto no celular, role até 'Versão' (toque 10x para ativar Modo Desenvolvedor), toque nos 3 pontinhos ⋮ > 'Configurações do desenvolvedor' e marque 'Fontes desconhecidas'.",
+                        fontSize = 12.sp,
+                        color = TextoSecundarioClaro
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        exibirDialogoAndroidAuto = false
+                        runCatching {
+                            val intentAa = Intent("com.google.android.projection.gearhead.SETTINGS").apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            contexto.startActivity(intentAa)
+                        }.onFailure {
+                            runCatching {
+                                contexto.startActivity(
+                                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Text("Abrir Config. Android Auto")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { exibirDialogoAndroidAuto = false }) {
+                    Text("Entendi")
+                }
+            }
+        )
+    }
 
     if (infoRemotaParaDialogo != null) {
         DialogoAtualizacaoApp(
@@ -99,10 +158,20 @@ fun TelaMaisModulos(
             item {
                 CartaoItemModulo(
                     titulo = "✨ Ev • Assistente da Família & Pessoal",
-                    subtitulo = "Converse por voz ou texto, personalize o mascote e controle a casa",
+                    subtitulo = "Converse por voz Turbo, pause/retome músicas e personalize o mascote",
                     icone = Icons.Default.AutoAwesome,
                     corDestaque = VerdeEsmeralda,
                     aoClicar = aoNavegarParaMuse
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "🚗 Ev no Android Auto (Carro)",
+                    subtitulo = "Converse com a Ev no painel do carro com pausa/retomada automática da música",
+                    icone = Icons.Default.DirectionsCar,
+                    corDestaque = AzulPrimario,
+                    aoClicar = { exibirDialogoAndroidAuto = true }
                 )
             }
 

@@ -47,6 +47,14 @@ data class Cofrinho(
         get() = if (metaValor > 0.0) ((saldoAtual / metaValor).coerceIn(0.0, 1.0)).toFloat() else 0f
 }
 
+data class ContaBancaria(
+    val id: String,
+    val nome: String,
+    val instituicao: String = "",
+    val saldoAtual: Double = 0.0,
+    val cor: String? = null
+)
+
 data class ResumoFinanceiro(
     val totalReceitas: Double,
     val totalDespesasPagas: Double,

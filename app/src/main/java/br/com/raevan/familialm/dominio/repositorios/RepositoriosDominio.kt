@@ -36,7 +36,10 @@ interface RepositorioUsuarios {
 
 interface RepositorioFinancas {
     fun obterResumoFinanceiro(): Flow<ResumoFinanceiro>
+    fun obterResumoFinanceiroPorMes(mesYm: String?): Flow<ResumoFinanceiro> = obterResumoFinanceiro()
     fun listarTransacoes(): Flow<List<TransacaoFinanceira>>
+    fun listarTransacoesPorMes(mesYm: String?): Flow<List<TransacaoFinanceira>> = listarTransacoes()
+    fun listarContasBancarias(): Flow<List<ContaBancaria>> = kotlinx.coroutines.flow.flowOf(emptyList())
     fun listarCofrinhos(): Flow<List<Cofrinho>>
     suspend fun alternarStatusPagamento(transacaoId: String)
     suspend fun adicionarTransacao(transacao: TransacaoFinanceira)

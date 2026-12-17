@@ -512,6 +512,7 @@ class ServicoWakeWordEv : Service() {
             )
         }
 
+        val prefs = PreferenciasAssistenteEv.obter(this)
         val resp = ClienteMuseApi.conversarComMuse(
             mensagem = limpa,
             familiaId = familiaId,
@@ -519,7 +520,9 @@ class ServicoWakeWordEv : Service() {
             usuarioNome = unome,
             usuarioPerfil = uperfil,
             escopo = EscopoMuse.FAMILIA,
-            superficie = "ok_ev_segundo_plano"
+            superficie = "assistente_android_voz",
+            incluirAudioTts = prefs.responderPorVoz,
+            vozId = prefs.vozEvId
         )
 
         runCatching {
@@ -547,12 +550,14 @@ class ServicoWakeWordEv : Service() {
             timeoutMs = 12000L
         )
 
-        val prefs = PreferenciasAssistenteEv.obter(this)
         if (prefs.responderPorVoz && resp.resposta.isNotBlank()) {
             evFalandoEmBackground = true
             sintetizadorBackground?.falar(
                 texto = resp.resposta,
                 vozId = prefs.vozEvId,
+                audioPrimeiraFraseB64 = resp.audioPrimeiraFraseB64,
+                textoRestanteOverride = resp.textoRestanteTts,
+                liberarMusicaAoTerminar = true,
                 aoIniciar = { evFalandoEmBackground = true },
                 aoConcluir = { evFalandoEmBackground = false }
             )

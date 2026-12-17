@@ -250,8 +250,9 @@ private fun OverlayExternoLiveEv(
         transcricaoUsuario = limpa
         textoDigitado = ""
         estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
-        statusPill = "✨ $nomeAgente pensando..."
-        sintetizadorVoz.parar()
+        statusPill = "⚡ $nomeAgente pensando..."
+        sintetizadorVoz.parar(manterFocoAudio = true)
+        sintetizadorVoz.solicitarFocoParaConversa()
 
         if (pediuParaFechar) {
             val despedida = "Até já! Estarei por aqui se precisar!"
@@ -261,10 +262,12 @@ private fun OverlayExternoLiveEv(
                 sintetizadorVoz.falar(
                     texto = despedida,
                     vozId = prefs.vozEvId,
+                    liberarMusicaAoTerminar = true,
                     aoIniciar = { estadoAvatar = EstadoAnimacaoAvatar.FALANDO },
                     aoConcluir = { aoFechar() }
                 )
             } else {
+                sintetizadorVoz.liberarFocoParaRetomarMusica()
                 aoFechar()
             }
             return
@@ -295,7 +298,9 @@ private fun OverlayExternoLiveEv(
                 usuarioNome = unome,
                 usuarioPerfil = uperfil,
                 escopo = escopoAtivo,
-                superficie = if (modoLiveAtivo) "ev_live_conversation" else "assistente_android_voz"
+                superficie = if (modoLiveAtivo) "ev_live_conversation" else "assistente_android_voz",
+                incluirAudioTts = prefs.responderPorVoz,
+                vozId = prefs.vozEvId
             )
             respostaEv = resp.resposta
 
@@ -318,6 +323,9 @@ private fun OverlayExternoLiveEv(
                 sintetizadorVoz.falar(
                     texto = resp.resposta,
                     vozId = prefs.vozEvId,
+                    audioPrimeiraFraseB64 = resp.audioPrimeiraFraseB64,
+                    textoRestanteOverride = resp.textoRestanteTts,
+                    liberarMusicaAoTerminar = !modoLiveAtivo,
                     aoIniciar = {
                         estadoAvatar = EstadoAnimacaoAvatar.FALANDO
                         statusPill = "🌸 $nomeAgente falando..."
@@ -326,12 +334,13 @@ private fun OverlayExternoLiveEv(
                         estadoAvatar = EstadoAnimacaoAvatar.IDLE
                         if (modoLiveAtivo) {
                             scope.launch {
-                                delay(280L)
+                                delay(220L)
                                 if (modoLiveAtivo) {
                                     iniciarEscutaPassivaSemPararMusica()
                                 }
                             }
                         } else {
+                            sintetizadorVoz.liberarFocoParaRetomarMusica()
                             statusPill = "Perguntar à $nomeAgente..."
                         }
                     }
@@ -339,9 +348,10 @@ private fun OverlayExternoLiveEv(
             } else {
                 estadoAvatar = EstadoAnimacaoAvatar.IDLE
                 if (modoLiveAtivo) {
-                    delay(350L)
+                    delay(260L)
                     iniciarEscutaPassivaSemPararMusica()
                 } else {
+                    sintetizadorVoz.liberarFocoParaRetomarMusica()
                     statusPill = "Perguntar à $nomeAgente..."
                 }
             }
@@ -356,7 +366,7 @@ private fun OverlayExternoLiveEv(
         ) == PackageManager.PERMISSION_GRANTED
 
         if (temMic) {
-            sintetizadorVoz.parar()
+            sintetizadorVoz.parar(manterFocoAudio = true)
             jobCapturaVoz?.cancel()
             gravandoAudio = true
             estadoAvatar = EstadoAnimacaoAvatar.OUVINDO
@@ -408,10 +418,12 @@ private fun OverlayExternoLiveEv(
 
                     var pisoRms = 210.0
                     var detectouVoz = false
+                    var liberouMusicaPorInatividade = false
                     var framesVoz = 0
                     var framesSilencio = 0
                     val inicioMs = System.currentTimeMillis()
-                    val timeoutSemFalarMs = if (modoLiveAtivo) 16000L else 6500L
+                    val timeoutSemFalarMs = if (modoLiveAtivo) 16000L else 5500L
+                    val timeoutRetomarMusicaLiveMs = 4200L
 
                     while (isActive && gravandoAudio) {
                         val n = recorder.read(buf, 0, frameSamples)
@@ -440,11 +452,23 @@ private fun OverlayExternoLiveEv(
                                 capturados.addAll(preRoll)
                                 capturados.add(copia)
                                 preRoll.clear()
+                                // Pausa/baixa a música imediatamente assim que o usuário começa a falar!
+                                withContext(Dispatchers.Main) {
+                                    sintetizadorVoz.solicitarFocoParaConversa()
+                                }
                             } else {
                                 pisoRms = (pisoRms * 0.96 + rms * 0.04).coerceIn(130.0, 1200.0)
                                 if (preRoll.size >= 20) preRoll.removeFirst()
                                 preRoll.addLast(copia)
-                                if ( !modoLiveAtivo && System.currentTimeMillis() - inicioMs >= timeoutSemFalarMs) {
+                                val decorrido = System.currentTimeMillis() - inicioMs
+                                // Se o usuário não continuou a conversa após ~4.2s, devolve o foco e retoma a música!
+                                if (!liberouMusicaPorInatividade && decorrido >= timeoutRetomarMusicaLiveMs) {
+                                    liberouMusicaPorInatividade = true
+                                    withContext(Dispatchers.Main) {
+                                        sintetizadorVoz.liberarFocoParaRetomarMusica()
+                                    }
+                                }
+                                if (!modoLiveAtivo && decorrido >= timeoutSemFalarMs) {
                                     break
                                 }
                             }
@@ -456,7 +480,7 @@ private fun OverlayExternoLiveEv(
                             } else {
                                 framesSilencio++
                             }
-                            if (framesSilencio >= 46 || capturados.size >= 500) {
+                            if (framesSilencio >= 28 || capturados.size >= 450) {
                                 break
                             }
                         }
@@ -768,6 +792,21 @@ private fun OverlayExternoLiveEv(
                             onClick = {
                                 mostrarMenuOpcoes = false
                                 escopoAtivo = if (escopoAtivo == EscopoMuse.FAMILIA) EscopoMuse.PESSOAL else EscopoMuse.FAMILIA
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (prefs.pausarMusicaDuranteConversa) "🎵 Música: Pausar e Retomar (Ativo)"
+                                    else "🔉 Música: Apenas Baixar Volume"
+                                )
+                            },
+                            onClick = {
+                                mostrarMenuOpcoes = false
+                                PreferenciasAssistenteEv.definirPausarMusicaDuranteConversa(
+                                    contexto,
+                                    !prefs.pausarMusicaDuranteConversa
+                                )
                             }
                         )
                         DropdownMenuItem(
