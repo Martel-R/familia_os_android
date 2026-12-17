@@ -221,7 +221,7 @@ private fun OverlayFlutuanteEv(
         textoDigitado = ""
         estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
         statusSubtitulo = "✨ Pensando na sua resposta..."
-        ttsRef?.stop()
+        sintetizadorVoz.parar()
 
         scope.launch {
             val gs = runCatching { GerenciadorSessao.obterInstancia() }.getOrNull()
