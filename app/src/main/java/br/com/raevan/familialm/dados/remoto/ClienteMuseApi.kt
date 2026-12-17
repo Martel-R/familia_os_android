@@ -460,17 +460,25 @@ object ClienteMuseApi {
                         usuarioId
                     )
                     val conversas = parseListaConversas(
-                        json.optJSONArray("conversas") ?: json.optJSONArray("historico")
+                        json.optJSONArray("conversas_recentes")
+                            ?: json.optJSONArray("conversas")
+                            ?: json.optJSONArray("historico")
                     )
-                    val aprovacoes = parseListaAprovacoes(json.optJSONArray("aprovacoes"))
+                    val aprovacoes = parseListaAprovacoes(
+                        json.optJSONArray("aprovacoes_pendentes")
+                            ?: json.optJSONArray("aprovacoes")
+                    )
                     val missoes = parseListaMissoes(json.optJSONArray("missoes"))
                     val espacos = parseListaEspacos(json.optJSONArray("espacos"))
                     val memorias = parseListaMemorias(json.optJSONArray("memorias"))
-                    val audObj = json.optJSONObject("auditoria_status")
+                    val audObj = json.optJSONObject("auditoria")
+                        ?: json.optJSONObject("auditoria_status")
                         ?: json.optJSONObject("status_auditoria")
                         ?: json.optJSONObject("auditoria_integridade")
                     val listaAud = parseListaAuditoria(
-                        json.optJSONArray("auditoria") ?: audObj?.optJSONArray("eventos_recentes")
+                        json.optJSONArray("auditoria")
+                            ?: audObj?.optJSONArray("registros_recentes")
+                            ?: audObj?.optJSONArray("eventos_recentes")
                     )
                     val statusAud = if (audObj != null) {
                         val ok = audObj.optBoolean("integra", true)

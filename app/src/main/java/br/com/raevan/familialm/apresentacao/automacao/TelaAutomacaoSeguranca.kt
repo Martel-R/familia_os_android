@@ -31,29 +31,34 @@ fun TelaAutomacaoSeguranca(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Automação & Segurança (IoT)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            text = "Integração local via Frigate NVR e Home Assistant",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { aoVoltar() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        }
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "Casa Conectada & Segurança",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 19.sp,
+                                color = TextoPrimarioClaro
+                            )
+                            Text(
+                                text = "Luzes, interruptores, câmeras e alertas",
+                                fontSize = 12.sp,
+                                color = TextoSecundarioClaro
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { aoVoltar() }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Voltar", tint = TextoPrimarioClaro)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SuperficieClara)
+                )
+                HorizontalDivider(thickness = 1.dp, color = BordaClara)
+            }
+        },
+        containerColor = FundoClaro
     ) { preenchimento ->
         LazyColumn(
             modifier = Modifier

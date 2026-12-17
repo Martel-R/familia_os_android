@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.familialm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "4.1.0-ev-assistente"
+        versionCode = 17
+        versionName = "4.2.0-light-horizon"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

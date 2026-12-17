@@ -33,17 +33,29 @@ fun TelaFinancas(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Finanças Familiares",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "Finanças da Família",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp,
+                                color = TextoPrimarioClaro
+                            )
+                            Text(
+                                text = "Contas, assinaturas e metas em dia",
+                                fontSize = 12.sp,
+                                color = TextoSecundarioClaro
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SuperficieClara)
+                )
+                HorizontalDivider(thickness = 1.dp, color = BordaClara)
+            }
         },
+        containerColor = FundoClaro,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { exibirDialogoNovaTransacao = true },

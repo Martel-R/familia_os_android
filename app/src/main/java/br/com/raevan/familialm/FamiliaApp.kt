@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import android.util.Log
 import br.com.raevan.familialm.dados.rede.ClienteSupabase
+import br.com.raevan.familialm.dados.sessao.CacheConversaEv
 import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.nucleo.notificacoes.GerenciadorNotificacoes
 import org.json.JSONObject
@@ -21,8 +22,9 @@ class FamiliaApp : Application() {
 
         try {
             GerenciadorSessao.inicializar(this)
+            CacheConversaEv.inicializar(this)
         } catch (t: Throwable) {
-            Log.e("FamiliaApp", "Erro ao inicializar GerenciadorSessao", t)
+            Log.e("FamiliaApp", "Erro ao inicializar GerenciadorSessao/CacheConversaEv", t)
         }
 
         try {

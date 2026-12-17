@@ -3,6 +3,7 @@ package br.com.raevan.familialm.apresentacao.muse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.raevan.familialm.dados.remoto.ClienteMuseApi
+import br.com.raevan.familialm.dados.sessao.CacheConversaEv
 import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.*
 import br.com.raevan.familialm.nucleo.seguranca.CriptografiaZeroKnowledge
@@ -22,6 +23,7 @@ data class EstadoTelaMuse(
     val abaSelecionada: Int = 0,
     val estadoAvatar: EstadoAnimacaoAvatar = EstadoAnimacaoAvatar.IDLE,
     val visao: VisaoGeralMuse = VisaoGeralMuse(),
+    val rascunhoMensagem: String = "",
     val chaveZkDesbloqueada: Boolean = false,
     val mensagemFeedback: String? = null,
     val ultimaRespostaParaFalar: String? = null
@@ -32,7 +34,38 @@ class MuseViewModel : ViewModel() {
     val estado: StateFlow<EstadoTelaMuse> = _estado.asStateFlow()
 
     init {
+        hidratarCacheInstantaneo()
+        observarCacheExterno()
         recarregarDados()
+    }
+
+    private fun hidratarCacheInstantaneo() {
+        val (fid, uid, _) = obterContextoSessao()
+        val escopoAtual = _estado.value.escopo
+        val conversasLocais = CacheConversaEv.obterConversas(fid, escopoAtual, uid)
+        val rascunhoLocal = CacheConversaEv.obterRascunho(fid, escopoAtual, uid)
+        _estado.update {
+            it.copy(
+                carregando = conversasLocais.isEmpty(),
+                rascunhoMensagem = rascunhoLocal,
+                visao = it.visao.copy(conversas = conversasLocais)
+            )
+        }
+    }
+
+    private fun observarCacheExterno() {
+        viewModelScope.launch {
+            CacheConversaEv.versaoAtualizacao.collect {
+                val (fid, uid, _) = obterContextoSessao()
+                val escopoAtual = _estado.value.escopo
+                val sincronizadas = CacheConversaEv.obterConversas(fid, escopoAtual, uid)
+                if (sincronizadas.isNotEmpty() && sincronizadas != _estado.value.visao.conversas) {
+                    _estado.update { st ->
+                        st.copy(visao = st.visao.copy(conversas = sincronizadas))
+                    }
+                }
+            }
+        }
     }
 
     private fun obterContextoSessao(): Triple<String, String?, Pair<String, String>> {
@@ -52,9 +85,26 @@ class MuseViewModel : ViewModel() {
         _estado.update { it.copy(abaSelecionada = indice) }
     }
 
+    fun atualizarRascunho(novoTexto: String) {
+        val (fid, uid, _) = obterContextoSessao()
+        val escopoAtual = _estado.value.escopo
+        CacheConversaEv.salvarRascunho(fid, escopoAtual, uid, novoTexto)
+        _estado.update { it.copy(rascunhoMensagem = novoTexto) }
+    }
+
     fun alternarEscopo(novoEscopo: EscopoMuse) {
         if (_estado.value.escopo == novoEscopo) return
-        _estado.update { it.copy(escopo = novoEscopo, carregando = true) }
+        val (fid, uid, _) = obterContextoSessao()
+        val conversasCache = CacheConversaEv.obterConversas(fid, novoEscopo, uid)
+        val rascunhoCache = CacheConversaEv.obterRascunho(fid, novoEscopo, uid)
+        _estado.update {
+            it.copy(
+                escopo = novoEscopo,
+                carregando = conversasCache.isEmpty(),
+                rascunhoMensagem = rascunhoCache,
+                visao = it.visao.copy(conversas = conversasCache)
+            )
+        }
         recarregarDados()
     }
 
@@ -74,12 +124,19 @@ class MuseViewModel : ViewModel() {
         viewModelScope.launch {
             val (fid, uid, _) = obterContextoSessao()
             val escopoAtual = _estado.value.escopo
-            val visao = ClienteMuseApi.obterOverviewCompleto(fid, uid, escopoAtual)
+            val visaoRemota = ClienteMuseApi.obterOverviewCompleto(fid, uid, escopoAtual)
+            val conversasMescladas = CacheConversaEv.mesclarComServidor(
+                familiaId = fid,
+                escopo = escopoAtual,
+                usuarioId = uid,
+                remotas = visaoRemota.conversas
+            )
             val zkAtiva = GerenciadorChaveZeroKnowledge.temChaveAtiva(fid)
             _estado.update {
-                it.copy(
+                if (it.escopo != escopoAtual) it
+                else it.copy(
                     carregando = false,
-                    visao = visao,
+                    visao = visaoRemota.copy(conversas = conversasMescladas),
                     chaveZkDesbloqueada = zkAtiva
                 )
             }
@@ -92,6 +149,8 @@ class MuseViewModel : ViewModel() {
         val (fid, uid, infoUser) = obterContextoSessao()
         val escopoAtual = _estado.value.escopo
 
+        CacheConversaEv.salvarRascunho(fid, escopoAtual, uid, "")
+
         val msgTemp = MensagemMuse(
             id = "u-${System.currentTimeMillis()}",
             escopo = escopoAtual.valorApi,
@@ -99,12 +158,14 @@ class MuseViewModel : ViewModel() {
             papel = "user",
             conteudo = limpa
         )
+        val listaAposUser = CacheConversaEv.adicionarMensagem(fid, escopoAtual, uid, msgTemp)
 
         _estado.update {
             it.copy(
                 enviando = true,
+                rascunhoMensagem = "",
                 estadoAvatar = EstadoAnimacaoAvatar.PENSANDO,
-                visao = it.visao.copy(conversas = it.visao.conversas + msgTemp)
+                visao = it.visao.copy(conversas = listaAposUser)
             )
         }
 
@@ -129,6 +190,7 @@ class MuseViewModel : ViewModel() {
                 provedorIa = resp.provedorIa,
                 piiMascarado = resp.piiMascarado
             )
+            val listaAposBot = CacheConversaEv.adicionarMensagem(fid, escopoAtual, uid, msgBot)
 
             _estado.update {
                 it.copy(
@@ -139,7 +201,7 @@ class MuseViewModel : ViewModel() {
                         EstadoAnimacaoAvatar.IDLE
                     },
                     ultimaRespostaParaFalar = if (falarAoResponder) resp.resposta else null,
-                    visao = it.visao.copy(conversas = it.visao.conversas + msgBot)
+                    visao = if (it.escopo == escopoAtual) it.visao.copy(conversas = listaAposBot) else it.visao
                 )
             }
             if (resp.criouAprovacao || resp.criouEspaco || resp.criouMissao) {
@@ -319,13 +381,22 @@ class MuseViewModel : ViewModel() {
     fun executarCryptoShredding() {
         viewModelScope.launch {
             val (fid, uid, infoUser) = obterContextoSessao()
-            val (_, msg) = ClienteMuseApi.executarCryptoShredding(
+            val escopoAtual = _estado.value.escopo
+            val (ok, msg) = ClienteMuseApi.executarCryptoShredding(
                 familiaId = fid,
                 usuarioId = uid,
-                alvo = _estado.value.escopo,
+                alvo = escopoAtual,
                 ator = infoUser.first
             )
-            _estado.update { it.copy(mensagemFeedback = msg) }
+            if (ok) {
+                CacheConversaEv.limparEscopo(fid, escopoAtual, uid)
+            }
+            _estado.update {
+                it.copy(
+                    mensagemFeedback = msg,
+                    visao = if (ok) it.visao.copy(conversas = emptyList(), memorias = emptyList()) else it.visao
+                )
+            }
             recarregarDados()
         }
     }

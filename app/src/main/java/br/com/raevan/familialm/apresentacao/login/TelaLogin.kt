@@ -58,19 +58,27 @@ fun TelaLogin(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = br.com.raevan.familialm.nucleo.tema.FundoClaro
     ) { preenchimento ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(preenchimento)
-                .padding(24.dp),
+                .padding(18.dp),
             contentAlignment = Alignment.Center
         ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = br.com.raevan.familialm.nucleo.tema.SuperficieClara,
+                border = androidx.compose.foundation.BorderStroke(1.dp, br.com.raevan.familialm.nucleo.tema.BordaClara),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -341,6 +349,7 @@ fun TelaLogin(
                         label = { Text("👩 Rayanne") }
                     )
                 }
+            }
             }
         }
     }

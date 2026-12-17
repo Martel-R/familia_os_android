@@ -54,6 +54,12 @@ import br.com.raevan.familialm.nucleo.atualizacao.DialogoAtualizacaoApp
 import br.com.raevan.familialm.nucleo.atualizacao.GerenciadorAtualizacaoApp
 import br.com.raevan.familialm.nucleo.atualizacao.InfoVersaoRemota
 import br.com.raevan.familialm.nucleo.tema.AzulPrimario
+import br.com.raevan.familialm.nucleo.tema.AzulPrimarioClaro
+import br.com.raevan.familialm.nucleo.tema.BordaClara
+import br.com.raevan.familialm.nucleo.tema.SuperficieClara
+import br.com.raevan.familialm.nucleo.tema.TextoSecundarioClaro
+import br.com.raevan.familialm.nucleo.tema.VerdeEsmeralda
+import br.com.raevan.familialm.nucleo.tema.VerdeEsmeraldaClaro
 
 @Composable
 fun EstruturaNavegacaoPrincipal() {
@@ -85,6 +91,21 @@ fun EstruturaNavegacaoPrincipal() {
         )
     }
     val loginViewModel: LoginViewModel = viewModel()
+    // MuseViewModel escopado à Activity principal: conversa, áudio/envio em andamento e rascunho nunca se perdem ao trocar de tela!
+    val museViewModel: MuseViewModel = viewModel()
+
+    fun navegarAbaPrincipal(rotaDestino: String) {
+        if (rotaAtual != rotaDestino) {
+            controladorNavegacao.navigate(rotaDestino) {
+                popUpTo(DestinoNavegacao.Painel.rota) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     val sessaoExiste = remember {
         try {
             GerenciadorSessao.obterInstancia().temSessaoSalva() || ClienteSupabase.client.auth.currentSessionOrNull() != null
@@ -108,46 +129,45 @@ fun EstruturaNavegacaoPrincipal() {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = NavigationBarDefaults.Elevation
-                ) {
-                    DestinoNavegacao.itensBarraInferior.forEach { destino ->
-                        val estaSelecionado = rotaAtual == destino.rota
-                        NavigationBarItem(
-                            selected = estaSelecionado,
-                            onClick = {
-                                if (rotaAtual != destino.rota) {
-                                    controladorNavegacao.navigate(destino.rota) {
-                                        popUpTo(controladorNavegacao.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = destino.icone,
-                                    contentDescription = destino.titulo
+                Column {
+                    HorizontalDivider(thickness = 1.dp, color = BordaClara)
+                    NavigationBar(
+                        containerColor = SuperficieClara,
+                        tonalElevation = 0.dp
+                    ) {
+                        DestinoNavegacao.itensBarraInferior.forEach { destino ->
+                            val estaSelecionado = rotaAtual == destino.rota
+                            val ehEv = destino.rota == DestinoNavegacao.Muse.rota
+                            val corAtiva = if (ehEv) VerdeEsmeralda else AzulPrimario
+                            val corIndicador = if (ehEv) VerdeEsmeraldaClaro.copy(alpha = 0.65f) else AzulPrimarioClaro.copy(alpha = 0.75f)
+                            NavigationBarItem(
+                                selected = estaSelecionado,
+                                onClick = { navegarAbaPrincipal(destino.rota) },
+                                icon = {
+                                    Icon(
+                                        imageVector = destino.icone,
+                                        contentDescription = destino.titulo
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = destino.titulo,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = corAtiva,
+                                    selectedTextColor = corAtiva,
+                                    unselectedIconColor = TextoSecundarioClaro,
+                                    unselectedTextColor = TextoSecundarioClaro,
+                                    indicatorColor = corIndicador
                                 )
-                            },
-                            label = {
-                                Text(
-                                    text = destino.titulo,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AzulPrimario,
-                                selectedTextColor = AzulPrimario,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -193,20 +213,19 @@ fun EstruturaNavegacaoPrincipal() {
                 val viewModel: PainelViewModel = viewModel()
                 TelaPainelPrincipal(
                     viewModel = viewModel,
-                    aoNavegarParaFinancas = { controladorNavegacao.navigate(DestinoNavegacao.Financas.rota) },
-                    aoNavegarParaRotinas = { controladorNavegacao.navigate(DestinoNavegacao.Rotinas.rota) },
+                    aoNavegarParaFinancas = { navegarAbaPrincipal(DestinoNavegacao.Financas.rota) },
+                    aoNavegarParaRotinas = { navegarAbaPrincipal(DestinoNavegacao.Rotinas.rota) },
                     aoNavegarParaSaude = { controladorNavegacao.navigate(DestinoNavegacao.Saude.rota) },
-                    aoNavegarParaCofre = { controladorNavegacao.navigate(DestinoNavegacao.Cofre.rota) },
+                    aoNavegarParaCofre = { navegarAbaPrincipal(DestinoNavegacao.Cofre.rota) },
                     aoNavegarParaEventos = { controladorNavegacao.navigate(DestinoNavegacao.Eventos.rota) },
                     aoNavegarParaAutomacao = { controladorNavegacao.navigate(DestinoNavegacao.Automacao.rota) },
                     aoNavegarParaCompras = { controladorNavegacao.navigate(DestinoNavegacao.Compras.rota) },
-                    aoNavegarParaMuse = { controladorNavegacao.navigate(DestinoNavegacao.Muse.rota) }
+                    aoNavegarParaMuse = { navegarAbaPrincipal(DestinoNavegacao.Muse.rota) }
                 )
             }
 
             composable(DestinoNavegacao.Muse.rota) {
-                val viewModel: MuseViewModel = viewModel()
-                TelaMuseSoberano(viewModel = viewModel)
+                TelaMuseSoberano(viewModel = museViewModel)
             }
 
             composable(DestinoNavegacao.Financas.rota) {
@@ -231,7 +250,7 @@ fun EstruturaNavegacaoPrincipal() {
 
             composable(DestinoNavegacao.MaisModulos.rota) {
                 TelaMaisModulos(
-                    aoNavegarParaMuse = { controladorNavegacao.navigate(DestinoNavegacao.Muse.rota) },
+                    aoNavegarParaMuse = { navegarAbaPrincipal(DestinoNavegacao.Muse.rota) },
                     aoNavegarParaSaude = { controladorNavegacao.navigate(DestinoNavegacao.Saude.rota) },
                     aoNavegarParaUsuarios = { controladorNavegacao.navigate(DestinoNavegacao.Usuarios.rota) },
                     aoNavegarParaEventos = { controladorNavegacao.navigate(DestinoNavegacao.Eventos.rota) },
@@ -290,6 +309,8 @@ fun EstruturaNavegacaoPrincipal() {
             rotaAtual != DestinoNavegacao.Muse.rota
         ) {
             BotaoChatFlutuanteIa(
+                viewModel = museViewModel,
+                aoAbrirTelaCompleta = { navegarAbaPrincipal(DestinoNavegacao.Muse.rota) },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp, bottom = 16.dp)

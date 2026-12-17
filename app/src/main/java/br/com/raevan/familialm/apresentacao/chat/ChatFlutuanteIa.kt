@@ -1,249 +1,303 @@
 package br.com.raevan.familialm.apresentacao.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
-import br.com.raevan.familialm.nucleo.tema.AzulPrimario
-import br.com.raevan.familialm.nucleo.tema.VerdeEsmeralda
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import br.com.raevan.familialm.apresentacao.muse.AvatarMuseAnimado
+import br.com.raevan.familialm.apresentacao.muse.MuseViewModel
+import br.com.raevan.familialm.dominio.modelos.EscopoMuse
+import br.com.raevan.familialm.dominio.modelos.MensagemMuse
+import br.com.raevan.familialm.nucleo.tema.*
 
-data class MensagemChatIa(
-    val id: String,
-    val papel: String, // "user" ou "assistant"
-    val texto: String,
-    val sql: String? = null
-)
-
+/**
+ * Botão Flutuante unificado da Ev presente em todas as telas do aplicativo.
+ * Compartilha exatamente o mesmo MuseViewModel e histórico persistente da aba Ev,
+ * impedindo perda de conversa ao alternar entre Finanças, Rotinas, Automação e Painel.
+ */
 @Composable
 fun BotaoChatFlutuanteIa(
+    viewModel: MuseViewModel,
+    aoAbrirTelaCompleta: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var aberto by remember { mutableStateOf(false) }
-    var perguntaAtual by remember { mutableStateOf("") }
-    var carregando by remember { mutableStateOf(false) }
-    val escopo = rememberCoroutineScope()
+    val estado by viewModel.estado.collectAsState()
 
-    val nomeFamilia = remember(aberto) {
-        try { GerenciadorSessao.obterInstancia().obterNomeFamiliaAtiva() } catch (_: Exception) { "Minha Família" }
-    }
-
-    var mensagens by remember {
-        mutableStateOf(
-            listOf(
-                MensagemChatIa(
-                    id = "boas-vindas",
-                    papel = "assistant",
-                    texto = "Olá! Sou o Assistente Inteligente da sua casa. Posso consultar finanças, tarefas, inventário, saúde e eventos da sua família em tempo real. Como posso ajudar?"
-                )
-            )
-        )
-    }
+    val cfg = estado.visao.config
+    val avatarAtivo = if (estado.escopo == EscopoMuse.PESSOAL) cfg.avatarMusePessoal else cfg.avatarFamilia
+    val nomeAtivo = if (estado.escopo == EscopoMuse.PESSOAL) cfg.nomeMusePessoal else cfg.nomeAgenteFamilia
+    val corDestaque = if (estado.escopo == EscopoMuse.PESSOAL) IndigoEvPessoal else VerdeEsmeralda
+    val corDestaqueClara = if (estado.escopo == EscopoMuse.PESSOAL) IndigoEvClaro else VerdeEsmeraldaClaro
 
     val sugestoes = listOf(
-        "O que temos no inventário?",
-        "Quais contas temos pendentes?",
-        "Quais são as tarefas de hoje?",
-        "Quem tem mais moedas na família?"
+        "💡 Apagar a luz",
+        "🏠 Como está a casa?",
+        "💰 Resumo dos gastos",
+        "✅ Tarefas de hoje",
+        "🛒 Lista de compras"
     )
 
-    fun enviarPergunta(textoPergunta: String) {
-        val limpa = textoPergunta.trim()
-        if (limpa.isBlank() || carregando) return
-
-        val msgUser = MensagemChatIa(
-            id = System.currentTimeMillis().toString(),
-            papel = "user",
-            texto = limpa
-        )
-        mensagens = mensagens + msgUser
-        perguntaAtual = ""
-        carregando = true
-
-        escopo.launch {
-            val familiaId = try {
-                GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva()
-            } catch (_: Exception) {
-                GerenciadorSessao.DEFAULT_FAMILIA_ID
+    // Pílula flutuante amigável em Tema Claro com Avatar da Ev
+    Surface(
+        onClick = { aberto = true },
+        shape = RoundedCornerShape(50),
+        color = SuperficieClara,
+        border = BorderStroke(1.5.dp, corDestaque.copy(alpha = 0.35f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(corDestaqueClara),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = corDestaque,
+                    modifier = Modifier.size(16.dp)
+                )
             }
-
-            val resposta = consultarAgenteIa(limpa, familiaId)
-            mensagens = mensagens + MensagemChatIa(
-                id = (System.currentTimeMillis() + 1).toString(),
-                papel = "assistant",
-                texto = resposta.first,
-                sql = resposta.second
+            Text(
+                text = if (estado.enviando) "$nomeAtivo..." else "Falar com $nomeAtivo",
+                color = TextoPrimarioClaro,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
             )
-            carregando = false
         }
     }
 
-    SmallFloatingActionButton(
-        onClick = { aberto = true },
-        containerColor = AzulPrimario,
-        contentColor = Color.White,
-        shape = CircleShape,
-        modifier = modifier.size(50.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Default.SmartToy,
-            contentDescription = "Assistente IA Familia OS"
-        )
-    }
-
     if (aberto) {
+        val listState = rememberLazyListState()
+        LaunchedEffect(estado.visao.conversas.size, estado.enviando) {
+            val total = estado.visao.conversas.size + (if (estado.enviando) 1 else 0)
+            if (total > 0) {
+                runCatching { listState.animateScrollToItem(total - 1) }
+            }
+        }
+
         Dialog(
             onDismissRequest = { aberto = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.background,
-                tonalElevation = 6.dp,
+                shape = RoundedCornerShape(26.dp),
+                color = FundoClaro,
+                border = BorderStroke(1.dp, BordaClara),
+                shadowElevation = 14.dp,
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.82f)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Cabeçalho
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AzulPrimario)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Cabeçalho Claro e Acolhedor
+                    Surface(
+                        color = SuperficieClara,
+                        shadowElevation = 1.dp
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.SmartToy,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Assistente Familia OS",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AvatarMuseAnimado(
+                                    config = avatarAtivo,
+                                    estado = estado.estadoAvatar,
+                                    tamanho = 44.dp
                                 )
-                                Text(
-                                    text = "🏠 $nomeFamilia • Text-to-SQL",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                        IconButton(onClick = { aberto = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Fechar", tint = Color.White)
-                        }
-                    }
-
-                    // Chips de Sugestões Rápidas
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(sugestoes.size) { i ->
-                            val sug = sugestoes[i]
-                            SuggestionChip(
-                                onClick = { enviarPergunta(sug) },
-                                label = { Text(sug, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                    // Lista de Mensagens
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(mensagens.size) { index ->
-                            val msg = mensagens[index]
-                            BolhaMensagemChat(mensagem = msg)
-                        }
-
-                        if (carregando) {
-                            item {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(8.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = AzulPrimario
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                Column {
                                     Text(
-                                        text = "Consultando dados da família...",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = nomeAtivo,
+                                        color = TextoPrimarioClaro,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 16.sp
                                     )
+                                    Text(
+                                        text = if (estado.escopo == EscopoMuse.PESSOAL) "👤 Conversa Só Sua • Protegida" else "🏠 Assistente da Casa",
+                                        color = corDestaque,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        aberto = false
+                                        aoAbrirTelaCompleta()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInFull,
+                                        contentDescription = "Abrir tela completa",
+                                        tint = TextoSecundarioClaro,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(onClick = { aberto = false }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Fechar", tint = TextoSecundarioClaro)
                                 }
                             }
                         }
                     }
 
-                    // Barra de Entrada
+                    // Atalhos rápidos amigáveis
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sugestoes) { sug ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = SuperficieClara,
+                                border = BorderStroke(1.dp, BordaClara),
+                                modifier = Modifier.clickable {
+                                    viewModel.enviarMensagem(sug.substringAfter(" ").ifBlank { sug }, superficie = "android_flutuante")
+                                }
+                            ) {
+                                Text(
+                                    text = sug,
+                                    fontSize = 12.sp,
+                                    color = TextoPrimarioClaro,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Lista contínua da conversa com a Ev
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        if (estado.visao.conversas.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = SuperficieClara,
+                                    border = BorderStroke(1.dp, BordaClara),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Olá! Sou a $nomeAtivo. Pode me pedir para apagar luzes, anotar um gasto ou ver tarefas da família — nossa conversa continua salva em todas as telas!",
+                                        color = TextoSecundarioClaro,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(estado.visao.conversas, key = { it.id }) { msg ->
+                            BolhaRapidaEv(msg = msg, corDestaque = corDestaque)
+                        }
+
+                        if (estado.enviando) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = SuperficieClara,
+                                    border = BorderStroke(1.dp, BordaClara)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = corDestaque
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = "$nomeAtivo está respondendo...",
+                                            fontSize = 12.sp,
+                                            color = TextoSecundarioClaro
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Barra de entrada sincronizada com o rascunho global
                     Surface(
-                        tonalElevation = 3.dp,
-                        color = MaterialTheme.colorScheme.surface
+                        color = SuperficieClara,
+                        border = BorderStroke(1.dp, BordaClara)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
-                                value = perguntaAtual,
-                                onValueChange = { perguntaAtual = it },
-                                placeholder = { Text("Pergunte sobre contas, rotinas, estoque...", fontSize = 13.sp) },
+                                value = estado.rascunhoMensagem,
+                                onValueChange = { viewModel.atualizarRascunho(it) },
+                                placeholder = { Text("Escreva para a $nomeAtivo...", fontSize = 13.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = FundoClaro,
+                                    unfocusedContainerColor = FundoClaro,
+                                    focusedBorderColor = corDestaque,
+                                    unfocusedBorderColor = BordaClara
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                             FilledIconButton(
-                                onClick = { enviarPergunta(perguntaAtual) },
-                                enabled = !carregando && perguntaAtual.isNotBlank(),
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = AzulPrimario)
+                                onClick = {
+                                    val enviar = estado.rascunhoMensagem
+                                    viewModel.enviarMensagem(enviar, superficie = "android_flutuante")
+                                },
+                                enabled = !estado.enviando && estado.rascunhoMensagem.isNotBlank(),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = corDestaque)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
@@ -260,108 +314,31 @@ fun BotaoChatFlutuanteIa(
 }
 
 @Composable
-private fun BolhaMensagemChat(mensagem: MensagemChatIa) {
-    val ehUsuario = mensagem.papel == "user"
-    var mostrarSql by remember { mutableStateOf(false) }
-
+private fun BolhaRapidaEv(msg: MensagemMuse, corDestaque: Color) {
+    val ehUsuario = msg.papel == "user"
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (ehUsuario) Alignment.End else Alignment.Start
     ) {
         Surface(
             shape = RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = if (ehUsuario) 16.dp else 4.dp,
-                bottomEnd = if (ehUsuario) 4.dp else 16.dp
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (ehUsuario) 18.dp else 4.dp,
+                bottomEnd = if (ehUsuario) 4.dp else 18.dp
             ),
-            color = if (ehUsuario) AzulPrimario else MaterialTheme.colorScheme.surfaceVariant,
+            color = if (ehUsuario) corDestaque else SuperficieClara,
+            border = if (ehUsuario) null else BorderStroke(1.dp, BordaClara),
+            shadowElevation = if (ehUsuario) 0.dp else 1.dp,
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = mensagem.texto,
-                    color = if (ehUsuario) Color.White else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp
-                )
-
-                if (!mensagem.sql.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { mostrarSql = !mostrarSql }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Code,
-                            contentDescription = null,
-                            tint = VerdeEsmeralda,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (mostrarSql) "Ocultar SQL" else "Ver SQL gerado",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = VerdeEsmeralda
-                        )
-                    }
-
-                    if (mostrarSql) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF1E293B)
-                        ) {
-                            Text(
-                                text = mensagem.sql,
-                                color = Color(0xFFE2E8F0),
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                text = msg.conteudo,
+                color = if (ehUsuario) Color.White else TextoPrimarioClaro,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
         }
     }
-}
-
-private suspend fun consultarAgenteIa(pergunta: String, familiaId: String): Pair<String, String?> = withContext(Dispatchers.IO) {
-    val endpoints = listOf(
-        "https://familia.martel.page/api/chat",
-        "https://ai-familia.martel.page/api/chat"
-    )
-
-    for (endpoint in endpoints) {
-        try {
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("User-Agent", br.com.raevan.familialm.dados.rede.ClienteSupabase.USER_AGENT_PADRAO)
-                doOutput = true
-                connectTimeout = 18000
-                readTimeout = 25000
-            }
-            val payload = JSONObject().apply {
-                put("pergunta", pergunta)
-                put("question", pergunta)
-                put("familia_id", familiaId)
-            }
-            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-
-            if (conn.responseCode in 200..299) {
-                val respTexto = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(respTexto)
-                val answer = json.optString("resposta")
-                    .ifBlank { json.optString("answer", "Consulta concluída.") }
-                val sql = json.optString("sql_gerado")
-                    .ifBlank { json.optString("sql", "") }
-                    .takeIf { it.isNotBlank() }
-                return@withContext answer to sql
-            }
-        } catch (_: Exception) {}
-    }
-
-    "Não foi possível conectar ao servidor de IA no momento. Verifique sua conexão com a internet." to null
 }

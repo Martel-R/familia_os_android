@@ -44,10 +44,12 @@ import br.com.raevan.familialm.MainActivity
 import br.com.raevan.familialm.apresentacao.muse.AvatarMuseAnimado
 import br.com.raevan.familialm.dados.rede.ClienteSupabase
 import br.com.raevan.familialm.dados.remoto.ClienteMuseApi
+import br.com.raevan.familialm.dados.sessao.CacheConversaEv
 import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.ConfigAvatarMuse
 import br.com.raevan.familialm.dominio.modelos.EscopoMuse
 import br.com.raevan.familialm.dominio.modelos.EstadoAnimacaoAvatar
+import br.com.raevan.familialm.dominio.modelos.MensagemMuse
 import br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv
 import br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv
 import br.com.raevan.familialm.nucleo.di.ProvedorDependencias
@@ -81,6 +83,7 @@ class EvAssistActivity : ComponentActivity() {
         }
         runCatching { ClienteSupabase.inicializar(applicationContext) }
         runCatching { GerenciadorSessao.inicializar(applicationContext) }
+        runCatching { CacheConversaEv.inicializar(applicationContext) }
         PreferenciasAssistenteEv.inicializar(applicationContext)
         ServicoWakeWordEv.notificarOverlayVisivel(applicationContext, true)
 
@@ -241,7 +244,7 @@ private fun OverlayFlutuanteEv(
         transcricaoUsuario = limpa
         textoDigitado = ""
         estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
-        statusSubtitulo = "🧠 Processando no Enclave Criptografado..."
+        statusSubtitulo = "✨ Pensando na sua resposta..."
         ttsRef?.stop()
 
         scope.launch {
@@ -249,6 +252,19 @@ private fun OverlayFlutuanteEv(
             val uid = gs?.obterUsuarioIdAtivo()?.takeIf { it.isNotBlank() }
             val unome = gs?.obterUsuarioNomeAtivo()?.takeIf { it.isNotBlank() } ?: "Família"
             val uperfil = gs?.obterUsuarioPerfilAtivo()?.takeIf { it.isNotBlank() } ?: "pai_admin"
+
+            CacheConversaEv.adicionarMensagem(
+                familiaId = familiaId,
+                escopo = escopoAtivo,
+                usuarioId = uid,
+                mensagem = MensagemMuse(
+                    id = "u-${System.currentTimeMillis()}",
+                    escopo = escopoAtivo.valorApi,
+                    superficie = "assistente_android_voz",
+                    papel = "user",
+                    conteudo = limpa
+                )
+            )
 
             val resp = ClienteMuseApi.conversarComMuse(
                 mensagem = limpa,
@@ -260,7 +276,22 @@ private fun OverlayFlutuanteEv(
                 superficie = "assistente_android_voz"
             )
             respostaEv = resp.resposta
-            statusSubtitulo = resp.provedorIa?.let { "🛡️ $it" } ?: "🛡️ Resposta segura da Ev"
+            statusSubtitulo = "🔒 Resposta protegida da $nomeAgente"
+
+            CacheConversaEv.adicionarMensagem(
+                familiaId = familiaId,
+                escopo = escopoAtivo,
+                usuarioId = uid,
+                mensagem = MensagemMuse(
+                    id = "a-${System.currentTimeMillis()}",
+                    escopo = escopoAtivo.valorApi,
+                    superficie = "assistente_android_voz",
+                    papel = "assistant",
+                    conteudo = resp.resposta,
+                    provedorIa = resp.provedorIa,
+                    piiMascarado = resp.piiMascarado
+                )
+            )
 
             if (prefs.responderPorVoz && resp.resposta.isNotBlank()) {
                 estadoAvatar = EstadoAnimacaoAvatar.FALANDO
@@ -571,8 +602,8 @@ private fun OverlayFlutuanteEv(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "$nomeAgente • Assistente Soberana",
-                            fontWeight = FontWeight.Bold,
+                            text = "$nomeAgente • Assistente da Casa",
+                            fontWeight = FontWeight.ExtraBold,
                             fontSize = 16.sp
                         )
                         Text(

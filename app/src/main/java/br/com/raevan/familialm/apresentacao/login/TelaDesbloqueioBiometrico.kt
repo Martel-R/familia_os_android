@@ -72,14 +72,23 @@ fun TelaDesbloqueioBiometrico(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
+            .background(br.com.raevan.familialm.nucleo.tema.FundoClaro)
+            .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = br.com.raevan.familialm.nucleo.tema.SuperficieClara,
+            border = androidx.compose.foundation.BorderStroke(1.dp, br.com.raevan.familialm.nucleo.tema.BordaClara),
+            shadowElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp)
         ) {
             // Ícone do App
             Box(
@@ -178,6 +187,7 @@ fun TelaDesbloqueioBiometrico(
                     textAlign = TextAlign.Center
                 )
             }
+        }
         }
     }
 }

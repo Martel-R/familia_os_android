@@ -18,8 +18,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="✨ Ev • Assistente IA"
-            android:textColor="#FFFFFFFF"
+            android:text="✨ Ev • Assistente da Casa"
+            android:textColor="#FF0F172A"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -27,8 +27,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="🛡️ Voz Privada &amp; Casa"
-            android:textColor="#FFB0BEC5"
+            android:text="Toque para falar • Luzes &amp; Família"
+            android:textColor="#FF475569"
             android:textSize="11sp" />
     </LinearLayout>
 

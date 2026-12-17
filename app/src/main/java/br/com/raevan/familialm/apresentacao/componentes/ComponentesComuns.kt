@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -57,108 +58,106 @@ fun BarraSuperiorHomeHub(
         ?: usuario?.familiaId
         ?: try { GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva() } catch (_: Exception) { GerenciadorSessao.DEFAULT_FAMILIA_ID }
 
-    TopAppBar(
-        title = {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = titulo,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = AzulPrimario.copy(alpha = 0.12f),
-                        modifier = Modifier.clickable { exibirModalFamilia = true }
+    Column {
+        TopAppBar(
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        Text(
+                            text = titulo,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextoPrimarioClaro
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = AzulPrimarioClaro.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, AzulPrimario.copy(alpha = 0.22f)),
+                            modifier = Modifier.clickable { exibirModalFamilia = true }
                         ) {
-                            Text(
-                                text = "🏠 $nomeFamiliaExibicao",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AzulPrimario
-                            )
-                            if (codigoConviteExibicao.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
                                 Text(
-                                    text = " • $codigoConviteExibicao",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = VerdeEsmeralda
+                                    text = "🏠 $nomeFamiliaExibicao",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AzulPrimario
                                 )
+                                if (codigoConviteExibicao.isNotBlank()) {
+                                    Text(
+                                        text = " • $codigoConviteExibicao",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = VerdeEsmeralda
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (usuario != null) {
-                    Text(
-                        text = "Olá, ${usuario.nome}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        actions = {
-            if (usuario != null) {
-                // Indicador de Moedas / Gamificação Familiar
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = AmareloOuro.copy(alpha = 0.18f),
-                    modifier = Modifier.padding(end = 8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MonetizationOn,
-                            contentDescription = "Moedas",
-                            tint = Color(0xFFF57F17),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                    if (usuario != null) {
                         Text(
-                            text = "${usuario.saldoMoedas} 🪙",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE65100)
+                            text = "Olá, ${usuario.nome} 👋",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextoSecundarioClaro
                         )
                     }
                 }
+            },
+            actions = {
+                if (usuario != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFFEF3C7),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "🪙 ${usuario.saldoMoedas}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFB45309)
+                            )
+                        }
+                    }
 
-                // Avatar do Usuário
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(AzulPrimario)
-                        .clickable {
+                    Surface(
+                        onClick = {
                             exibirModalFamilia = true
                             aoClicarPerfil()
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = usuario.nome.take(1).uppercase(),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
+                        shape = CircleShape,
+                        color = AzulPrimarioClaro,
+                        border = BorderStroke(1.5.dp, AzulPrimario.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = usuario.nome.take(1).uppercase(),
+                                color = AzulPrimario,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = SuperficieClara
+            )
         )
-    )
+        HorizontalDivider(thickness = 1.dp, color = BordaClara)
+    }
 
     if (exibirModalFamilia) {
         DialogoEspacoFamiliaMultiTenant(
@@ -368,100 +367,125 @@ fun CartaoResumoFinanceiro(
     modifier: Modifier = Modifier,
     aoClicarVerDetalhes: () -> Unit = {}
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { aoClicarVerDetalhes() },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    Surface(
+        onClick = aoClicarVerDetalhes,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = SuperficieClara,
+        border = BorderStroke(1.dp, BordaClara),
+        shadowElevation = 2.dp
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(Color(0xFF1E5B94), Color(0xFF1565C0), Color(0xFF00897B))
-                    )
-                )
-                .padding(20.dp)
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = AzulPrimarioClaro.copy(alpha = 0.65f)
                 ) {
                     Text(
-                        text = "Balanço de Livre Alocação",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        text = "💰 Saldo Livre da Família",
+                        color = AzulPrimario,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Ver detalhes",
+                        color = AzulPrimario,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = "Ver Finanças",
-                        tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
+                        tint = AzulPrimario,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = formatarMoeda(saldoLivre),
+                color = TextoPrimarioClaro,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
 
-                Text(
-                    text = formatarMoeda(saldoLivre),
-                    color = Color.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFECFDF5),
+                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Column {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.ArrowDownward,
-                                contentDescription = "Receitas",
-                                tint = Color(0xFFB8F5B8),
+                                contentDescription = "Entradas",
+                                tint = VerdeEsmeralda,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Receitas",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 11.sp
+                                text = "Entradas",
+                                color = VerdeEsmeralda,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = formatarMoeda(receitas),
-                            color = Color.White,
+                            color = TextoPrimarioClaro,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                }
 
-                    Column(horizontalAlignment = Alignment.End) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFFF1F2),
+                    border = BorderStroke(1.dp, Color(0xFFFECDD3)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
-                                contentDescription = "Contas Pendentes",
-                                tint = Color(0xFFFFCDD2),
+                                contentDescription = "Contas a Pagar",
+                                tint = VermelhoAlerta,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Contas a Pagar",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 11.sp
+                                text = "A Pagar",
+                                color = VermelhoAlerta,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = formatarMoeda(despesasPendentes),
-                            color = Color(0xFFFFCDD2),
+                            color = TextoPrimarioClaro,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -473,21 +497,21 @@ fun CartaoResumoFinanceiro(
 @Composable
 fun DistintivoStatusPagamento(status: StatusPagamento) {
     val (corFundo, corTexto) = when (status) {
-        StatusPagamento.PAGO -> VerdeEsmeraldaClaro to VerdeEsmeralda
-        StatusPagamento.PENDENTE -> Color(0xFFFFF3E0) to Color(0xFFE65100)
-        StatusPagamento.ATRASADO -> Color(0xFFFFEBEE) to VermelhoAlerta
+        StatusPagamento.PAGO -> Color(0xFFECFDF5) to VerdeEsmeralda
+        StatusPagamento.PENDENTE -> Color(0xFFFFF7ED) to LaranjaAcolhedor
+        StatusPagamento.ATRASADO -> Color(0xFFFEF2F2) to VermelhoAlerta
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(50),
         color = corFundo
     ) {
         Text(
             text = status.rotulo,
             color = corTexto,
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
@@ -501,13 +525,13 @@ fun CartaoItemModulo(
     modifier: Modifier = Modifier,
     aoClicar: () -> Unit
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { aoClicar() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Surface(
+        onClick = aoClicar,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = SuperficieClara,
+        border = BorderStroke(1.dp, BordaClara),
+        shadowElevation = 1.dp
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -515,9 +539,9 @@ fun CartaoItemModulo(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(corDestaque.copy(alpha = 0.15f)),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(corDestaque.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -533,24 +557,33 @@ fun CartaoItemModulo(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = titulo,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = TextoPrimarioClaro
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitulo,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TextoSecundarioClaro,
+                    lineHeight = 17.sp
                 )
             }
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(14.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(SuperficieVarianteClara),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                    contentDescription = null,
+                    tint = TextoSecundarioClaro,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
         }
     }
 }

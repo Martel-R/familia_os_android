@@ -168,6 +168,7 @@
         <!-- Overlay Flutuante Transparente da Ev (estilo Gemini / Bixby sobre qualquer app) -->
         <activity
             android:name=".apresentacao.assistente.EvAssistActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/ev_assistente_nome"
@@ -187,6 +188,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.FamiliaLM"

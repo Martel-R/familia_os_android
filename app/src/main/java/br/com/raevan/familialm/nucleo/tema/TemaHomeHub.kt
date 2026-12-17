@@ -49,7 +49,7 @@ private val EsquemaCoresEscuro = darkColorScheme(
 
 @Composable
 fun TemaHomeHub(
-    modoEscuro: Boolean = isSystemInDarkTheme(),
+    modoEscuro: Boolean = false,
     conteudo: @Composable () -> Unit
 ) {
     val esquemaCores = if (modoEscuro) EsquemaCoresEscuro else EsquemaCoresClaro
@@ -60,7 +60,7 @@ fun TemaHomeHub(
             val janela = (visualizacao.context as? Activity)?.window
             if (janela != null) {
                 janela.statusBarColor = esquemaCores.background.toArgb()
-                janela.navigationBarColor = esquemaCores.background.toArgb()
+                janela.navigationBarColor = SuperficieClara.toArgb()
                 WindowCompat.getInsetsController(janela, visualizacao).isAppearanceLightStatusBars = !modoEscuro
                 WindowCompat.getInsetsController(janela, visualizacao).isAppearanceLightNavigationBars = !modoEscuro
             }

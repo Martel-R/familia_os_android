@@ -110,9 +110,10 @@ fun TelaRotinas(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SuperficieClara)
             )
         },
+        containerColor = FundoClaro,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { exibirDialogoCriacao = true },

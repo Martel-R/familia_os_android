@@ -1,5 +1,6 @@
 package br.com.raevan.familialm.apresentacao.painel
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -93,39 +95,67 @@ fun TelaPainelPrincipal(
                 }
             }
 
-            // Banner Muse Soberano Criptografado com Avatar Fofinho
+            // Hero Card da Ev em Tema Claro Acolhedor
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { aoNavegarParaMuse() },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = VerdeEsmeralda.copy(alpha = 0.12f))
+                Surface(
+                    onClick = aoNavegarParaMuse,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = SuperficieClara,
+                    border = BorderStroke(1.5.dp, VerdeEsmeralda.copy(alpha = 0.28f)),
+                    shadowElevation = 2.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        VerdeEsmeraldaClaro.copy(alpha = 0.45f),
+                                        SuperficieClara,
+                                        AzulPrimarioClaro.copy(alpha = 0.25f)
+                                    )
+                                )
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         AvatarMuseAnimado(
                             config = ConfigAvatarMuse.PADRAO_FAMILIA,
                             tamanho = 62.dp
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "✨ Ev • Assistente da Casa",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    color = TextoPrimarioClaro
+                                )
+                            }
                             Text(
-                                text = "✨ Ev • Agente Soberano (Pessoal & Família)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = "Converse por voz, personalize seu avatar fofinho e aja com criptografia AES-256-GCM",
+                                text = "Peça por voz ou texto para apagar luzes, ver gastos ou organizar o dia da família.",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TextoSecundarioClaro,
+                                lineHeight = 17.sp
                             )
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = "Abrir Muse", tint = VerdeEsmeralda)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = VerdeEsmeralda
+                        ) {
+                            Text(
+                                text = "Conversar",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -140,133 +170,133 @@ fun TelaPainelPrincipal(
                 )
             }
 
-            // Ações Rápidas da Casa
+            // Grade 2x2 Moderna de Ações Rápidas da Casa
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Botão Emergência Médica
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { aoNavegarParaSaude() },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFFFEBEE),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFCDD2))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalHospital,
-                                contentDescription = "Ficha Emergência",
-                                tint = VermelhoAlerta,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "Emergência",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = VermelhoAlerta
-                                )
-                                Text(
-                                    text = "Fichas & Alergias",
-                                    fontSize = 10.sp,
-                                    color = VermelhoAlerta.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-
-                    // Botão Wi-Fi Visitantes
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { exibirDialogoWifi = true },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFE8F5E9),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFC8E6C9))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Wifi,
-                                contentDescription = "Wi-Fi Visitantes",
-                                tint = VerdeEsmeralda,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "Wi-Fi Casa",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = VerdeEsmeralda
-                                )
-                                Text(
-                                    text = "Senha Visitantes",
-                                    fontSize = 10.sp,
-                                    color = VerdeEsmeralda.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Atalho Direto: Importar Compras com Câmera (IA)
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { aoNavegarParaCompras() },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CorCompras.copy(alpha = 0.1f)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CorCompras.copy(alpha = 0.3f))
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(CorCompras.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            onClick = aoNavegarParaAutomacao,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(20.dp),
+                            color = SuperficieClara,
+                            border = BorderStroke(1.dp, BordaClara),
+                            shadowElevation = 1.dp
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.PhotoCamera,
-                                contentDescription = "Importar Compra com Câmera",
-                                tint = CorCompras,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(CorAutomacao.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Lightbulb, contentDescription = "Luzes & Casa", tint = CorAutomacao, modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Luzes & Casa", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextoPrimarioClaro)
+                                    Text("Interruptores", fontSize = 11.sp, color = TextoSecundarioClaro)
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Compras Inteligentes • Câmera IA",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = CorCompras
-                            )
-                            Text(
-                                text = "Fotografe a nota fiscal para extrair e inserir todos os itens comprados",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                        Surface(
+                            onClick = aoNavegarParaCompras,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(20.dp),
+                            color = SuperficieClara,
+                            border = BorderStroke(1.dp, BordaClara),
+                            shadowElevation = 1.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(CorCompras.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.PhotoCamera, contentDescription = "Compras IA", tint = CorCompras, modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Mercado IA", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextoPrimarioClaro)
+                                    Text("Ler nota fiscal", fontSize = 11.sp, color = TextoSecundarioClaro)
+                                }
+                            }
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = CorCompras
-                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            onClick = aoNavegarParaSaude,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(20.dp),
+                            color = SuperficieClara,
+                            border = BorderStroke(1.dp, BordaClara),
+                            shadowElevation = 1.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(VermelhoAlerta.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.LocalHospital, contentDescription = "Saúde", tint = VermelhoAlerta, modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Saúde & SOS", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextoPrimarioClaro)
+                                    Text("Fichas médicas", fontSize = 11.sp, color = TextoSecundarioClaro)
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = { exibirDialogoWifi = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(20.dp),
+                            color = SuperficieClara,
+                            border = BorderStroke(1.dp, BordaClara),
+                            shadowElevation = 1.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(VerdeEsmeralda.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Wifi, contentDescription = "Wi-Fi", tint = VerdeEsmeralda, modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Wi-Fi Casa", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextoPrimarioClaro)
+                                    Text("Convidados", fontSize = 11.sp, color = TextoSecundarioClaro)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -486,42 +516,57 @@ fun TelaPainelPrincipal(
 
             items(estado.dispositivosAtivos.size) { indice ->
                 val disp = estado.dispositivosAtivos[indice]
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SuperficieClara,
+                    border = BorderStroke(1.dp, BordaClara),
+                    shadowElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Power,
-                                contentDescription = null,
-                                tint = VerdeEsmeralda,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (disp.estaLigado) VerdeEsmeraldaClaro else SuperficieVarianteClara),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PowerSettingsNew,
+                                    contentDescription = null,
+                                    tint = if (disp.estaLigado) VerdeEsmeralda else TextoSecundarioClaro,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
                                     text = disp.nome,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextoPrimarioClaro
                                 )
                                 Text(
                                     text = "${disp.comodo} • ${disp.valorStatus}",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 12.sp,
+                                    color = TextoSecundarioClaro
                                 )
                             }
                         }
                         Switch(
                             checked = disp.estaLigado,
-                            onCheckedChange = { viewModel.alternarDispositivo(disp.id) }
+                            onCheckedChange = { viewModel.alternarDispositivo(disp.id) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = VerdeEsmeralda
+                            )
                         )
                     }
                 }

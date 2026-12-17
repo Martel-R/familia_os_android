@@ -16,22 +16,30 @@ import br.com.raevan.familialm.apresentacao.assistente.EvAssistActivity
 import br.com.raevan.familialm.nucleo.assistente.EvQuickSettingsTileService
 import br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv
 import br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.*
 import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
+import br.com.raevan.familialm.nucleo.tema.*
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,13 +61,13 @@ fun TelaMuseSoberano(
 ) {
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
-    var textoInput by remember { mutableStateOf("") }
     var responderPorVoz by remember { mutableStateOf(true) }
     var falandoAgora by remember { mutableStateOf(false) }
     var objetivoMissao by remember { mutableStateOf("") }
     var promptEspaco by remember { mutableStateOf("") }
     var usarE2eeEspaco by remember { mutableStateOf(false) }
     var senhaMestraInput by remember { mutableStateOf("") }
+    var mostrarDetalhesTecnicosSeguranca by remember { mutableStateOf(false) }
 
     var ttsRef by remember { mutableStateOf<TextToSpeech?>(null) }
 
@@ -120,497 +129,836 @@ fun TelaMuseSoberano(
     }
 
     val cfg = estado.visao.config
-    val avatarAtivo = if (estado.escopo == EscopoMuse.PESSOAL) cfg.avatarMusePessoal else cfg.avatarFamilia
-    val nomeAtivo = if (estado.escopo == EscopoMuse.PESSOAL) cfg.nomeMusePessoal else cfg.nomeAgenteFamilia
-    val corDestaque = if (estado.escopo == EscopoMuse.PESSOAL) Color(0xFF6366F1) else Color(0xFF10B981)
+    val ehPessoal = estado.escopo == EscopoMuse.PESSOAL
+    val avatarAtivo = if (ehPessoal) cfg.avatarMusePessoal else cfg.avatarFamilia
+    val nomeAtivo = if (ehPessoal) cfg.nomeMusePessoal else cfg.nomeAgenteFamilia
+    val corDestaque = if (ehPessoal) IndigoEvPessoal else VerdeEsmeralda
+    val corDestaqueSuave = if (ehPessoal) IndigoEvClaro else VerdeEsmeraldaClaro
 
     val familiaIdAtiva = remember {
         try { GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva() } catch (_: Throwable) { "" }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(nomeAtivo, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            text = if (estado.escopo == EscopoMuse.PESSOAL) "🔒 Enclave Pessoal Criptografado" else "🏠 Enclave Família Multi-Tenant",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    if (aoVoltar != null) {
-                        IconButton(onClick = aoVoltar) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                        }
-                    }
-                }
-            )
+    val iniciarFalaMicrofone: () -> Unit = {
+        ttsRef?.stop()
+        falandoAgora = false
+        viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.OUVINDO)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Pode falar com a $nomeAtivo...")
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 14.dp)
+        try {
+            launcherVoz.launch(intent)
+        } catch (_: Exception) {
+            viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.IDLE)
+        }
+    }
+
+    val sugestoesAmigaveis = if (ehPessoal) {
+        listOf(
+            "📝 Anotar lembrete pessoal",
+            "💡 Planejar minha semana",
+            "🎯 Organizar minhas metas",
+            "🧘 Dica rápida de bem-estar"
+        )
+    } else {
+        listOf(
+            "💡 Apagar a luz",
+            "🏠 Como está a casa agora?",
+            "💰 Resumo dos nossos gastos",
+            "🛒 Ver lista de mercado",
+            "📅 O que temos na agenda hoje?"
+        )
+    }
+
+    val qtdPendentes = estado.visao.aprovacoes.size
+    val abas = listOf(
+        "💬 Conversar",
+        "🎙️ Ok Ev",
+        "✨ Espaços",
+        if (qtdPendentes > 0) "📋 Tarefas ($qtdPendentes)" else "📋 Tarefas",
+        "🎨 Estilo & Privacidade"
+    )
+    val abaEfetiva = estado.abaSelecionada.coerceIn(0, abas.lastIndex)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(FundoClaro)
+    ) {
+        // CABEÇALHO CLARO, LEVE E ACOLHEDOR
+        Surface(
+            color = SuperficieClara,
+            shadowElevation = 2.dp
         ) {
-            estado.mensagemFeedback?.let { msg ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = corDestaque.copy(alpha = 0.14f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text(msg, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { viewModel.limparFeedback() }) { Text("OK") }
-                    }
-                }
-            }
-
-            // CHAVE SELETORA: MEU MUSE PESSOAL 🔒 | MUSE DA CASA 🏠
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                EscopoMuse.entries.forEach { esc ->
-                    val sel = estado.escopo == esc
-                    Button(
-                        onClick = { viewModel.alternarEscopo(esc) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (sel) {
-                                if (esc == EscopoMuse.PESSOAL) Color(0xFF6366F1) else Color(0xFF10B981)
-                            } else Color.Transparent,
-                            contentColor = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        contentPadding = PaddingValues(vertical = 8.dp)
-                    ) {
-                        Text(esc.rotuloCurto, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Abas do Muse Soberano
-            val abas = listOf(
-                "💬 Voz & Chat",
-                "🎙️ Ok Ev",
-                "✅ Aprovar (${estado.visao.aprovacoes.size})",
-                "🚀 Missões",
-                "✨ Espaços",
-                "🎨 Avatar",
-                "🛡️ Cripto"
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                abas.forEachIndexed { idx, rotulo ->
-                    FilterChip(
-                        selected = estado.abaSelecionada == idx,
-                        onClick = { viewModel.selecionarAba(idx) },
-                        label = { Text(rotulo, fontSize = 12.sp) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            when (estado.abaSelecionada) {
-                0 -> {
-                    // ABA 0: AVATAR VIVO + VOZ + CONVERSA
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = corDestaque.copy(alpha = 0.10f))
-                    ) {
-                        Row(
+                        if (aoVoltar != null) {
+                            IconButton(onClick = aoVoltar, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = TextoPrimarioClaro)
+                            }
+                        }
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(corDestaqueSuave.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
                         ) {
                             AvatarMuseAnimado(
                                 config = avatarAtivo,
                                 estado = estado.estadoAvatar,
-                                tamanho = 76.dp
+                                tamanho = 44.dp
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(nomeAtivo, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Text(
-                                    text = when (estado.estadoAvatar) {
-                                        EstadoAnimacaoAvatar.OUVINDO -> "🎙️ Ouvindo sua voz..."
-                                        EstadoAnimacaoAvatar.PENSANDO -> "🧠 Raciocinando no Enclave..."
-                                        EstadoAnimacaoAvatar.FALANDO -> "🔊 Falando em Português..."
-                                        EstadoAnimacaoAvatar.COMEMORANDO -> "🎉 Ação concluída!"
-                                        EstadoAnimacaoAvatar.IDLE -> "🛡️ AES-256-GCM • Toque no microfone"
-                                    },
-                                    fontSize = 12.sp
+                                    text = nomeAtivo,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 18.sp,
+                                    color = TextoPrimarioClaro
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            ttsRef?.stop()
-                                            falandoAgora = false
-                                            viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.OUVINDO)
-                                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com $nomeAtivo...")
-                                            }
-                                            try {
-                                                launcherVoz.launch(intent)
-                                            } catch (_: Exception) {
-                                                viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.IDLE)
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Voz", fontSize = 12.sp)
-                                    }
-                                    if (falandoAgora) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                ttsRef?.stop()
-                                                falandoAgora = false
-                                                viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.IDLE)
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("⏹️ Parar", fontSize = 12.sp)
-                                        }
-                                    }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = corDestaqueSuave
+                                ) {
+                                    Text(
+                                        text = if (ehPessoal) "Só Eu" else "Família",
+                                        color = corDestaque,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = when (estado.estadoAvatar) {
+                                    EstadoAnimacaoAvatar.OUVINDO -> "🎙️ Estou te ouvindo..."
+                                    EstadoAnimacaoAvatar.PENSANDO -> "✨ Pensando na melhor resposta..."
+                                    EstadoAnimacaoAvatar.FALANDO -> "🔊 Falando com você..."
+                                    EstadoAnimacaoAvatar.COMEMORANDO -> "🎉 Tudo pronto!"
+                                    EstadoAnimacaoAvatar.IDLE -> if (ehPessoal) "🔒 Conversa privada e criptografada" else "✨ Pronta para ajudar a casa e a família"
+                                },
+                                fontSize = 12.sp,
+                                color = TextoSecundarioClaro
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (falandoAgora) {
+                            FilledTonalButton(
+                                onClick = {
+                                    ttsRef?.stop()
+                                    falandoAgora = false
+                                    viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.IDLE)
+                                },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = Color(0xFFFEE2E2),
+                                    contentColor = VermelhoAlerta
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Parar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { responderPorVoz = !responderPorVoz },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(SuperficieVarianteClara)
+                            ) {
+                                Icon(
+                                    imageVector = if (responderPorVoz) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                    contentDescription = "Alternar resposta por voz",
+                                    tint = if (responderPorVoz) corDestaque else TextoSecundarioClaro,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Chave Seletora Compacta: Casa | Só Eu
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(SuperficieVarianteClara)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            listOf(EscopoMuse.FAMILIA to "🏠 Casa", EscopoMuse.PESSOAL to "👤 Só Eu").forEach { (esc, rotulo) ->
+                                val sel = estado.escopo == esc
+                                val corSel = if (esc == EscopoMuse.PESSOAL) IndigoEvPessoal else VerdeEsmeralda
+                                Surface(
+                                    onClick = { viewModel.alternarEscopo(esc) },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (sel) corSel else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = rotulo,
+                                        color = if (sel) Color.White else TextoSecundarioClaro,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(Modifier.height(8.dp))
+                // Pílulas de Navegação Claras e Amigáveis
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    abas.forEachIndexed { idx, rotulo ->
+                        val selecionada = abaEfetiva == idx
+                        Surface(
+                            onClick = { viewModel.selecionarAba(idx) },
+                            shape = RoundedCornerShape(50),
+                            color = if (selecionada) corDestaqueSuave else FundoClaro,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selecionada) corDestaque.copy(alpha = 0.45f) else BordaClara
+                            )
+                        ) {
+                            Text(
+                                text = rotulo,
+                                color = if (selecionada) corDestaque else TextoSecundarioClaro,
+                                fontWeight = if (selecionada) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
+        // Feedback amigável em banner claro
+        estado.mensagemFeedback?.let { msg ->
+            Surface(
+                color = corDestaqueSuave.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, corDestaque.copy(alpha = 0.3f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(msg, fontSize = 12.sp, color = TextoPrimarioClaro, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.limparFeedback() }) {
+                        Text("Fechar", color = corDestaque, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        when (abaEfetiva) {
+            0 -> {
+                // ABA 0: CONVERSA AMIGÁVEL & PERSISTENTE
+                val listState = rememberLazyListState()
+                LaunchedEffect(estado.visao.conversas.size, estado.enviando) {
+                    val totalItens = estado.visao.conversas.size + (if (estado.enviando) 2 else 1)
+                    if (estado.visao.conversas.isNotEmpty()) {
+                        runCatching { listState.animateScrollToItem((totalItens - 1).coerceAtLeast(0)) }
+                    }
+                }
+
+                Column(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp)
                     ) {
-                        items(estado.visao.conversas) { msg ->
+                        if (estado.visao.conversas.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = SuperficieClara,
+                                    border = BorderStroke(1.dp, BordaClara),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(corDestaqueSuave.copy(alpha = 0.35f), SuperficieClara)
+                                                )
+                                            )
+                                            .padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AvatarMuseAnimado(
+                                            config = avatarAtivo,
+                                            estado = estado.estadoAvatar,
+                                            tamanho = 84.dp
+                                        )
+                                        Text(
+                                            text = "Olá! Eu sou a $nomeAtivo 👋",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 18.sp,
+                                            color = TextoPrimarioClaro
+                                        )
+                                        Text(
+                                            text = if (ehPessoal) {
+                                                "Este é o seu espaço pessoal e criptografado. Só você tem acesso ao que conversarmos aqui."
+                                            } else {
+                                                "Posso apagar ou acender as luzes da casa, registrar gastos, organizar compras e cuidar da agenda da família!"
+                                            },
+                                            fontSize = 13.sp,
+                                            color = TextoSecundarioClaro,
+                                            lineHeight = 19.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(sugestoesAmigaveis) { sugestao ->
+                                    Surface(
+                                        onClick = {
+                                            val limpo = sugestao.substringAfter(" ").ifBlank { sugestao }
+                                            viewModel.enviarMensagem(limpo, superficie = "android", falarAoResponder = false)
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        color = SuperficieClara,
+                                        border = BorderStroke(1.dp, BordaClara),
+                                        shadowElevation = 1.dp
+                                    ) {
+                                        Text(
+                                            text = sugestao,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextoPrimarioClaro,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(estado.visao.conversas, key = { it.id }) { msg ->
                             val ehUser = msg.papel == "user"
-                            Box(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = if (ehUser) Alignment.CenterEnd else Alignment.CenterStart
+                                horizontalAlignment = if (ehUser) Alignment.End else Alignment.Start
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (ehUser) corDestaque else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.widthIn(max = 290.dp)
+                                    shape = RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = if (ehUser) 20.dp else 4.dp,
+                                        bottomEnd = if (ehUser) 4.dp else 20.dp
+                                    ),
+                                    color = if (ehUser) corDestaque else SuperficieClara,
+                                    border = if (ehUser) null else BorderStroke(1.dp, BordaClara),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.widthIn(max = 315.dp)
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
+                                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
                                         Text(
                                             text = msg.conteudo,
-                                            color = if (ehUser) Color.White else MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 14.sp
+                                            color = if (ehUser) Color.White else TextoPrimarioClaro,
+                                            fontSize = 14.sp,
+                                            lineHeight = 20.sp
                                         )
                                         if (!ehUser) {
+                                            Spacer(Modifier.height(4.dp))
                                             Text(
-                                                text = "🛡️ AES-256-GCM ${msg.provedorIa?.let { "• $it" }.orEmpty()}",
+                                                text = "🔒 Conversa protegida",
                                                 fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = TextoSecundarioClaro.copy(alpha = 0.75f)
                                             )
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = textoInput,
-                            onValueChange = { textoInput = it },
-                            placeholder = {
-                                Text(
-                                    if (estado.escopo == EscopoMuse.PESSOAL) "Mensagem privada..."
-                                    else "Peça conta, rotina, espaço..."
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        IconButton(
-                            onClick = {
-                                val enviar = textoInput
-                                textoInput = ""
-                                viewModel.enviarMensagem(enviar, superficie = "android", falarAoResponder = responderPorVoz)
-                            },
-                            enabled = textoInput.isNotBlank() && !estado.enviando
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar", tint = corDestaque)
-                        }
-                    }
-                }
-
-                1 -> {
-                    PainelConfiguracaoAssistenteEv(corDestaque = corDestaque)
-                }
-
-                2 -> {
-                    // ABA 2: APROVAÇÕES
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (estado.visao.aprovacoes.isEmpty()) {
+                        if (estado.enviando) {
                             item {
-                                Text("Nenhuma ação sensível aguardando aprovação.", modifier = Modifier.padding(16.dp))
-                            }
-                        }
-                        items(estado.visao.aprovacoes) { ap ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(ap.tituloAcao, fontWeight = FontWeight.Bold)
-                                    Text(ap.descricaoImpacto, fontSize = 13.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { viewModel.decidirAprovacao(ap.id, true) }) {
-                                            Text("✅ Aprovar")
-                                        }
-                                        OutlinedButton(onClick = { viewModel.decidirAprovacao(ap.id, false) }) {
-                                            Text("❌ Recusar")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                3 -> {
-                    // ABA 3: MISSÕES EM 2º PLANO
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("🚀 Nova Missão em 2º Plano", fontWeight = FontWeight.Bold)
-                                    OutlinedTextField(
-                                        value = objetivoMissao,
-                                        onValueChange = { objetivoMissao = it },
-                                        label = { Text("Descreva o objetivo para o Muse") },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Button(
-                                        onClick = {
-                                            viewModel.criarMissao(objetivoMissao)
-                                            objetivoMissao = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Iniciar Missão") }
-                                }
-                            }
-                        }
-                        items(estado.visao.missoes) { m ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("${m.titulo} (${m.status})", fontWeight = FontWeight.Bold)
-                                    m.resultadoFinal?.let { Text(it, fontSize = 13.sp) }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                4 -> {
-                    // ABA 4: ESPAÇOS CRIPTOGRAFADOS
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("✨ Criar Espaço Sob Medida", fontWeight = FontWeight.Bold)
-                                    OutlinedTextField(
-                                        value = promptEspaco,
-                                        onValueChange = { promptEspaco = it },
-                                        label = { Text("Ex: Viagem em família orçamento R$ 3.500") },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = usarE2eeEspaco, onCheckedChange = { usarE2eeEspaco = it })
-                                        Text("🔒 Blindar com Chave Zero-Knowledge E2EE", fontSize = 12.sp)
-                                    }
-                                    Button(
-                                        onClick = {
-                                            viewModel.criarEspaco(promptEspaco, usarE2eeEspaco)
-                                            promptEspaco = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Gerar Espaço") }
-                                }
-                            }
-                        }
-                        items(estado.visao.espacos) { sp ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("${sp.icone} ${sp.titulo}", fontWeight = FontWeight.Bold)
-                                    if (sp.criptografadoE2ee && !sp.conteudoE2ee.isNullOrBlank()) {
-                                        val dec = GerenciadorChaveZeroKnowledge.descriptografarSeNecessario(
-                                            sp.conteudoE2ee,
-                                            familiaIdAtiva
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = SuperficieClara,
+                                    border = BorderStroke(1.dp, BordaClara)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = corDestaque
                                         )
                                         Text(
-                                            text = if (dec.startsWith("enc:v1:")) "🔒 Conteúdo E2EE bloqueado. Desbloqueie na aba Cripto." else "🔓 $dec",
-                                            fontSize = 12.sp
+                                            text = "$nomeAtivo está escrevendo...",
+                                            fontSize = 13.sp,
+                                            color = TextoSecundarioClaro,
+                                            fontWeight = FontWeight.Medium
                                         )
-                                    } else {
-                                        sp.checklist.forEach { item ->
-                                            Text("• ${if (item.concluido) "✅" else "⬜"} ${item.texto}", fontSize = 13.sp)
-                                        }
-                                        if (sp.notasTexto.isNotBlank()) {
-                                            Text(sp.notasTexto, fontSize = 12.sp)
-                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                5 -> {
-                    // ABA 5: PERSONALIZADOR DE AVATAR BONITINHO
-                    LazyColumn {
-                        item {
-                            PersonalizadorAvatarMuse(
-                                escopo = estado.escopo,
-                                nomeAtual = nomeAtivo,
-                                avatarAtual = avatarAtivo,
-                                salvando = estado.salvandoConfig,
-                                aoSalvar = { novoNome, novoAvatar ->
-                                    viewModel.salvarAvatarPersonalizado(novoNome, novoAvatar)
+                    // BARRA INFERIOR DE CONVERSA EM TEMA CLARO (Rascunho Persistente + Microfone + Enviar)
+                    Surface(
+                        color = SuperficieClara,
+                        shadowElevation = 6.dp
+                    ) {
+                        Column {
+                            HorizontalDivider(thickness = 1.dp, color = BordaClara)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = iniciarFalaMicrofone,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = corDestaqueSuave,
+                                        contentColor = corDestaque
+                                    ),
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(Icons.Default.Mic, contentDescription = "Falar por voz")
                                 }
+
+                                OutlinedTextField(
+                                    value = estado.rascunhoMensagem,
+                                    onValueChange = { viewModel.atualizarRascunho(it) },
+                                    placeholder = {
+                                        Text(
+                                            text = if (ehPessoal) "Escreva algo privado para a $nomeAtivo..."
+                                            else "Peça luzes, contas, mercado ou agenda...",
+                                            fontSize = 13.sp,
+                                            color = TextoSecundarioClaro
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = FundoClaro,
+                                        unfocusedContainerColor = FundoClaro,
+                                        focusedBorderColor = corDestaque,
+                                        unfocusedBorderColor = BordaClara,
+                                        focusedTextColor = TextoPrimarioClaro,
+                                        unfocusedTextColor = TextoPrimarioClaro
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 3
+                                )
+
+                                FilledIconButton(
+                                    onClick = {
+                                        val texto = estado.rascunhoMensagem
+                                        viewModel.enviarMensagem(
+                                            texto = texto,
+                                            superficie = "android",
+                                            falarAoResponder = responderPorVoz
+                                        )
+                                    },
+                                    enabled = estado.rascunhoMensagem.isNotBlank() && !estado.enviando,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = corDestaque,
+                                        contentColor = Color.White,
+                                        disabledContainerColor = SuperficieVarianteClara,
+                                        disabledContentColor = TextoSecundarioClaro.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                PainelConfiguracaoAssistenteEv(corDestaque = corDestaque)
+            }
+
+            2 -> {
+                // ABA 2: ESPAÇOS DA FAMÍLIA (QUADROS ORGANIZADOS)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp)
+                ) {
+                    item {
+                        CartaoClaroEv {
+                            Text("✨ Criar Novo Espaço", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextoPrimarioClaro)
+                            Text(
+                                "Peça para a $nomeAtivo montar um quadro organizado com checklist (viagens, festas, compras ou metas).",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro
+                            )
+                            OutlinedTextField(
+                                value = promptEspaco,
+                                onValueChange = { promptEspaco = it },
+                                placeholder = { Text("Ex: Viagem de férias em família até R$ 3.500") },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { usarE2eeEspaco = !usarE2eeEspaco }
+                            ) {
+                                Checkbox(
+                                    checked = usarE2eeEspaco,
+                                    onCheckedChange = { usarE2eeEspaco = it },
+                                    colors = CheckboxDefaults.colors(checkedColor = corDestaque)
+                                )
+                                Text("🔒 Trancar com a Senha Secreta da Família", fontSize = 13.sp, color = TextoPrimarioClaro)
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.criarEspaco(promptEspaco, usarE2eeEspaco)
+                                    promptEspaco = ""
+                                },
+                                enabled = promptEspaco.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(containerColor = corDestaque),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Criar Espaço com a $nomeAtivo", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (estado.visao.espacos.isEmpty()) {
+                        item {
+                            Text(
+                                "Nenhum espaço criado ainda. Experimente criar o primeiro acima!",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro,
+                                modifier = Modifier.padding(8.dp)
                             )
                         }
                     }
+
+                    items(estado.visao.espacos) { sp ->
+                        CartaoClaroEv {
+                            Text("${sp.icone} ${sp.titulo}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextoPrimarioClaro)
+                            if (sp.criptografadoE2ee && !sp.conteudoE2ee.isNullOrBlank()) {
+                                val dec = GerenciadorChaveZeroKnowledge.descriptografarSeNecessario(
+                                    sp.conteudoE2ee,
+                                    familiaIdAtiva
+                                )
+                                Text(
+                                    text = if (dec.startsWith("enc:v1:")) "🔒 Protegido com Senha Secreta. Destranque na aba Estilo & Privacidade."
+                                    else "🔓 $dec",
+                                    fontSize = 13.sp,
+                                    color = TextoSecundarioClaro
+                                )
+                            } else {
+                                sp.checklist.forEach { item ->
+                                    Text(
+                                        text = "${if (item.concluido) "✅" else "⬜"} ${item.texto}",
+                                        fontSize = 13.sp,
+                                        color = TextoPrimarioClaro
+                                    )
+                                }
+                                if (sp.notasTexto.isNotBlank()) {
+                                    Text(sp.notasTexto, fontSize = 12.sp, color = TextoSecundarioClaro)
+                                }
+                            }
+                        }
+                    }
                 }
+            }
 
-                6 -> {
-                    // ABA 6: CRIPTOGRAFIA ZERO-KNOWLEDGE, MEMÓRIAS & AUDITORIA SHA-256
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            3 -> {
+                // ABA 3: TAREFAS & APROVAÇÕES DA EV
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp)
+                ) {
+                    if (estado.visao.aprovacoes.isNotEmpty()) {
                         item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("🔐 Camada 1 — Chave Zero-Knowledge (AES-256-GCM)", fontWeight = FontWeight.Bold)
-                                    if (estado.chaveZkDesbloqueada) {
-                                        Text("🔓 Chave ativa em memória neste dispositivo.", color = Color(0xFF10B981))
-                                    } else {
-                                        OutlinedTextField(
-                                            value = senhaMestraInput,
-                                            onValueChange = { senhaMestraInput = it },
-                                            label = {
-                                                Text(
-                                                    if (cfg.zkConfigurado) "Frase Mestra para Desbloquear"
-                                                    else "Criar Frase Mestra da Família"
-                                                )
-                                            },
-                                            visualTransformation = PasswordVisualTransformation(),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Button(
-                                            onClick = {
-                                                viewModel.configurarOuDesbloquearChaveZk(senhaMestraInput)
-                                                senhaMestraInput = ""
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(if (cfg.zkConfigurado) "🔓 Desbloquear E2EE" else "🛡️ Ativar E2EE")
-                                        }
-                                    }
-                                }
-                            }
+                            Text(
+                                "✅ Aguardando sua confirmação (${estado.visao.aprovacoes.size})",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = TextoPrimarioClaro
+                            )
                         }
-
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("🧠 Motor de IA Soberana", fontWeight = FontWeight.Bold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(
-                                            selected = cfg.modoIaSoberana == "local_ollama",
-                                            onClick = { viewModel.alternarModoIa("local_ollama") },
-                                            label = { Text("🏠 Local RTX 5060") }
-                                        )
-                                        FilterChip(
-                                            selected = cfg.modoIaSoberana != "local_ollama",
-                                            onClick = { viewModel.alternarModoIa("hibrido_blindado") },
-                                            label = { Text("🛡️ Híbrido PII Shield") }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("🔥 Memórias & Crypto-Shredding (${estado.escopo.rotuloCurto})", fontWeight = FontWeight.Bold)
+                        items(estado.visao.aprovacoes) { ap ->
+                            CartaoClaroEv {
+                                Text(ap.tituloAcao, fontWeight = FontWeight.Bold, color = TextoPrimarioClaro)
+                                Text(ap.descricaoImpacto, fontSize = 13.sp, color = TextoSecundarioClaro)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(
-                                        onClick = { viewModel.executarCryptoShredding() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                        onClick = { viewModel.decidirAprovacao(ap.id, true) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = VerdeEsmeralda),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Confirmar")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.decidirAprovacao(ap.id, false) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Cancelar")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        CartaoClaroEv {
+                            Text("🚀 Pedir Tarefa Completa para a $nomeAtivo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextoPrimarioClaro)
+                            Text(
+                                "A $nomeAtivo analisa os dados da família em segundo plano e entrega um plano pronto para vocês.",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro
+                            )
+                            OutlinedTextField(
+                                value = objetivoMissao,
+                                onValueChange = { objetivoMissao = it },
+                                placeholder = { Text("Ex: Revisar nossas despesas e sugerir economia") },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    viewModel.criarMissao(objetivoMissao)
+                                    objetivoMissao = ""
+                                },
+                                enabled = objetivoMissao.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(containerColor = corDestaque),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Iniciar Tarefa", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    items(estado.visao.missoes) { m ->
+                        CartaoClaroEv {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(m.titulo, fontWeight = FontWeight.Bold, color = TextoPrimarioClaro, modifier = Modifier.weight(1f))
+                                Surface(shape = RoundedCornerShape(50), color = corDestaqueSuave) {
+                                    Text(
+                                        m.status,
+                                        color = corDestaque,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            m.resultadoFinal?.let {
+                                Text(it, fontSize = 13.sp, color = TextoSecundarioClaro, lineHeight = 19.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            4 -> {
+                // ABA 4: ESTILO DO MASCOTE, MEMÓRIAS & PRIVACIDADE AMIGÁVEL
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp)
+                ) {
+                    item {
+                        PersonalizadorAvatarMuse(
+                            escopo = estado.escopo,
+                            nomeAtual = nomeAtivo,
+                            avatarAtual = avatarAtivo,
+                            salvando = estado.salvandoConfig,
+                            aoSalvar = { novoNome, novoAvatar ->
+                                viewModel.salvarAvatarPersonalizado(novoNome, novoAvatar)
+                            }
+                        )
+                    }
+
+                    item {
+                        CartaoClaroEv {
+                            Text(
+                                "🧠 O que a $nomeAtivo lembra (${if (ehPessoal) "Só Você" else "Família"})",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = TextoPrimarioClaro
+                            )
+                            if (estado.visao.memorias.isEmpty()) {
+                                Text(
+                                    "Ainda não há memórias salvas neste perfil. Conforme vocês conversam, preferências importantes aparecem aqui e você pode apagar qualquer uma com 1 toque.",
+                                    fontSize = 13.sp,
+                                    color = TextoSecundarioClaro
+                                )
+                            } else {
+                                estado.visao.memorias.forEach { m ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = FundoClaro,
+                                        border = BorderStroke(1.dp, BordaClara),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("🔥 Autodestruição Criptográfica deste Escopo")
-                                    }
-                                    estado.visao.memorias.forEach { m ->
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(m.conteudo, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                            Text(m.conteudo, fontSize = 13.sp, color = TextoPrimarioClaro, modifier = Modifier.weight(1f))
                                             IconButton(onClick = { viewModel.excluirMemoria(m.id) }) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Esquecer")
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = "Esquecer", tint = VermelhoAlerta)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("⛓️ Auditoria Hash-Chain SHA-256", fontWeight = FontWeight.Bold)
+                    item {
+                        CartaoClaroEv {
+                            Text("🔐 Senha Secreta & Privacidade", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextoPrimarioClaro)
+                            Text(
+                                "Seus dados já ficam criptografados automaticamente. Se quiser trancar Espaços confidenciais com uma senha que nem o servidor conhece, ative abaixo:",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro
+                            )
+                            if (estado.chaveZkDesbloqueada) {
+                                Surface(shape = RoundedCornerShape(12.dp), color = VerdeEsmeraldaClaro) {
                                     Text(
-                                        text = if (estado.visao.statusAuditoria.integra) "✅ Íntegra (${estado.visao.statusAuditoria.totalEventos} blocos)"
-                                        else "❌ Divergência detectada!",
-                                        fontSize = 13.sp
+                                        "🔓 Senha Secreta ativa neste aparelho",
+                                        color = VerdeEsmeralda,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
-                                    if (estado.visao.statusAuditoria.ultimoHash.isNotBlank()) {
-                                        Text(
-                                            text = "Último Hash: ${estado.visao.statusAuditoria.ultimoHash.take(28)}...",
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                    }
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = senhaMestraInput,
+                                    onValueChange = { senhaMestraInput = it },
+                                    placeholder = {
+                                        Text(if (cfg.zkConfigurado) "Digite a Senha Secreta para destrancar" else "Crie uma Senha Secreta da família")
+                                    },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        viewModel.configurarOuDesbloquearChaveZk(senhaMestraInput)
+                                        senhaMestraInput = ""
+                                    },
+                                    enabled = senhaMestraInput.isNotBlank(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = corDestaque),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (cfg.zkConfigurado) "Destrancar Espaços" else "Ativar Senha Secreta", fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            TextButton(
+                                onClick = { mostrarDetalhesTecnicosSeguranca = !mostrarDetalhesTecnicosSeguranca }
+                            ) {
+                                Text(
+                                    if (mostrarDetalhesTecnicosSeguranca) "Ocultar opções avançadas" else "Ver opções avançadas de IA e limpeza total",
+                                    color = TextoSecundarioClaro,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            if (mostrarDetalhesTecnicosSeguranca) {
+                                HorizontalDivider(color = BordaClara)
+                                Text("Motor de Inteligência", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextoPrimarioClaro)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = cfg.modoIaSoberana != "local_ollama",
+                                        onClick = { viewModel.alternarModoIa("hibrido_blindado") },
+                                        label = { Text("✨ Inteligência Rápida Blindada") }
+                                    )
+                                    FilterChip(
+                                        selected = cfg.modoIaSoberana == "local_ollama",
+                                        onClick = { viewModel.alternarModoIa("local_ollama") },
+                                        label = { Text("🏠 100% Servidor Local") }
+                                    )
+                                }
+                                Text(
+                                    text = if (estado.visao.statusAuditoria.integra) "✅ Proteção verificada (${estado.visao.statusAuditoria.totalEventos} registros íntegros)"
+                                    else "⚠️ Alerta na verificação de registros",
+                                    fontSize = 12.sp,
+                                    color = TextoSecundarioClaro
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.executarCryptoShredding() },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VermelhoAlerta),
+                                    border = BorderStroke(1.dp, VermelhoAlerta.copy(alpha = 0.4f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("🗑️ Apagar todo o histórico e memórias deste perfil")
                                 }
                             }
                         }
@@ -618,6 +966,25 @@ fun TelaMuseSoberano(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CartaoClaroEv(
+    conteudo: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SuperficieClara,
+        border = BorderStroke(1.dp, BordaClara),
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = conteudo
+        )
     }
 }
 

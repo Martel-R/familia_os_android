@@ -54,40 +54,84 @@ fun TelaMaisModulos(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Módulos do Sistema",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        }
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "Mais Módulos",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp,
+                                color = TextoPrimarioClaro
+                            )
+                            Text(
+                                text = "Tudo para cuidar da casa e da família",
+                                fontSize = 12.sp,
+                                color = TextoSecundarioClaro
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SuperficieClara)
+                )
+                HorizontalDivider(thickness = 1.dp, color = BordaClara)
+            }
+        },
+        containerColor = FundoClaro
     ) { preenchimento ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(preenchimento)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 14.dp)
         ) {
             item {
                 Text(
-                    text = "Acesse todos os módulos da plataforma familiar:",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "✨ INTELIGÊNCIA & CASA CONECTADA",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextoSecundarioClaro
                 )
             }
 
             item {
                 CartaoItemModulo(
-                    titulo = "✨ Ev • Agente IA & Avatar Criptografado",
-                    subtitulo = "Agente IA Pessoal & Família com Voz PT-BR, Avatar Fofinho e AES-256-GCM",
+                    titulo = "✨ Ev • Assistente da Família & Pessoal",
+                    subtitulo = "Converse por voz ou texto, personalize o mascote e controle a casa",
                     icone = Icons.Default.AutoAwesome,
                     corDestaque = VerdeEsmeralda,
                     aoClicar = aoNavegarParaMuse
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "Casa Conectada & Segurança",
+                    subtitulo = "Luzes, interruptores, sensores e câmeras da residência",
+                    icone = Icons.Default.Lightbulb,
+                    corDestaque = CorAutomacao,
+                    aoClicar = aoNavegarParaAutomacao
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "Compras & Leitor de Nota IA",
+                    subtitulo = "Fotografe o cupom do mercado para cadastrar todos os itens",
+                    icone = Icons.AutoMirrored.Filled.ReceiptLong,
+                    corDestaque = CorCompras,
+                    aoClicar = aoNavegarParaCompras
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "👨‍👩‍👧‍👦 VIDA EM FAMÍLIA",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextoSecundarioClaro
                 )
             }
 
@@ -103,18 +147,8 @@ fun TelaMaisModulos(
 
             item {
                 CartaoItemModulo(
-                    titulo = "Compras Inteligentes & Câmera IA",
-                    subtitulo = "Importação de notas com câmera para inserir itens comprados",
-                    icone = Icons.AutoMirrored.Filled.ReceiptLong,
-                    corDestaque = CorCompras,
-                    aoClicar = aoNavegarParaCompras
-                )
-            }
-
-            item {
-                CartaoItemModulo(
                     titulo = "Membros & Contas da Família",
-                    subtitulo = "Perfis multi-tenant, convites, senhas e saldo de moedas",
+                    subtitulo = "Perfis, convites, permissões e saldo de moedas",
                     icone = Icons.Default.People,
                     corDestaque = AzulPrimario,
                     aoClicar = aoNavegarParaUsuarios
@@ -124,7 +158,7 @@ fun TelaMaisModulos(
             item {
                 CartaoItemModulo(
                     titulo = "Planejamento de Eventos",
-                    subtitulo = "Aniversários, RSVP de convidados e cotações de fornecedores",
+                    subtitulo = "Aniversários, convidados e cotações de festas",
                     icone = Icons.Default.Celebration,
                     corDestaque = CorEventos,
                     aoClicar = aoNavegarParaEventos
@@ -134,7 +168,7 @@ fun TelaMaisModulos(
             item {
                 CartaoItemModulo(
                     titulo = "Inventário e Manutenções",
-                    subtitulo = "Localização de itens, garantias e contatos de prestadores",
+                    subtitulo = "Localização de itens, garantias e prestadores",
                     icone = Icons.Default.Inventory2,
                     corDestaque = CorInventario,
                     aoClicar = aoNavegarParaInventario
@@ -153,21 +187,21 @@ fun TelaMaisModulos(
 
             item {
                 CartaoItemModulo(
-                    titulo = "Automação e Segurança",
-                    subtitulo = "Câmeras Frigate NVR, iluminação e sensores da casa",
-                    icone = Icons.Default.Sensors,
-                    corDestaque = CorAutomacao,
-                    aoClicar = aoNavegarParaAutomacao
+                    titulo = "Agenda de Contatos & Apoio",
+                    subtitulo = "Telefones da família, emergência e prestadores de confiança",
+                    icone = Icons.Default.Call,
+                    corDestaque = CorContatos,
+                    aoClicar = aoNavegarParaContatos
                 )
             }
 
             item {
-                CartaoItemModulo(
-                    titulo = "Agenda de Contatos & Apoio",
-                    subtitulo = "Telefones da família, emergência e sincronização da agenda",
-                    icone = Icons.Default.Call,
-                    corDestaque = CorContatos,
-                    aoClicar = aoNavegarParaContatos
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "⚙️ CONTA & SISTEMA",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextoSecundarioClaro
                 )
             }
 
