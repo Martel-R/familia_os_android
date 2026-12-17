@@ -383,7 +383,7 @@ private fun OverlayFlutuanteEv(
     }
 
     fun iniciarCapturaVozInteligente() {
-        ttsRef?.stop()
+        sintetizadorVoz.parar()
         if (!prefs.preferirWhisperPrivado) {
             iniciarFallbackSpeechRecognizer()
             return

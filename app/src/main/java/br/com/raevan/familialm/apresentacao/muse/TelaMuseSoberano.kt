@@ -160,7 +160,7 @@ fun TelaMuseSoberano(
     }
 
     val iniciarFalaMicrofone: () -> Unit = {
-        ttsRef?.stop()
+        sintetizadorVoz.parar()
         falandoAgora = false
         viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.OUVINDO)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
