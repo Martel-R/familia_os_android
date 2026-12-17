@@ -270,9 +270,9 @@ class MuseViewModel : ViewModel() {
             val cfg = _estado.value.visao.config
             if (!cfg.zkConfigurado) {
                 val setup = CriptografiaZeroKnowledge.criarConfiguracaoInicial(limpa)
-                GerenciadorChaveZeroKnowledge.definirChaveSessao(setup.chaveDerivada, fid)
+                GerenciadorChaveZeroKnowledge.definirChaveSessao(setup.chave, fid)
                 val campos = JSONObject().apply {
-                    put("salt_b64", setup.saltBase64)
+                    put("salt_b64", setup.saltB64)
                     put("iteracoes", setup.iteracoes)
                     put("verificador_zk", setup.verificadorZk)
                 }
@@ -285,13 +285,13 @@ class MuseViewModel : ViewModel() {
                 }
                 recarregarDados()
             } else {
-                val chave = CriptografiaZeroKnowledge.verificarEDerivarChave(
-                    fraseMestra = limpa,
-                    saltBase64 = cfg.saltB64,
-                    verificadorZk = cfg.verificadorZk,
-                    iteracoes = cfg.iteracoes
-                )
-                if (chave != null) {
+                try {
+                    val chave = CriptografiaZeroKnowledge.verificarEDerivarChave(
+                        passphrase = limpa,
+                        saltB64 = cfg.saltB64,
+                        verificadorZk = cfg.verificadorZk,
+                        iteracoes = cfg.iteracoes
+                    )
                     GerenciadorChaveZeroKnowledge.definirChaveSessao(chave, fid)
                     _estado.update {
                         it.copy(
@@ -299,7 +299,7 @@ class MuseViewModel : ViewModel() {
                             mensagemFeedback = "🔓 Cofre Zero-Knowledge desbloqueado em memória!"
                         )
                     }
-                } else {
+                } catch (_: SecurityException) {
                     _estado.update {
                         it.copy(mensagemFeedback = "❌ Frase Mestra incorreta para esta família.")
                     }

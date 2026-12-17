@@ -12,15 +12,14 @@ class CriptografiaZeroKnowledgeTest {
         assertTrue(setup.verificadorZk.startsWith("enc:v1:"))
 
         val chaveValidada = CriptografiaZeroKnowledge.verificarEDerivarChave(
-            fraseMestra = "SenhaMestraFamilia2026!",
-            saltBase64 = setup.saltBase64,
+            passphrase = "SenhaMestraFamilia2026!",
+            saltB64 = setup.saltB64,
             verificadorZk = setup.verificadorZk,
             iteracoes = setup.iteracoes
         )
-        assertNotNull(chaveValidada)
 
         val segredoOriginal = "MinhaSenhaSuperSecreta#Wifi2026"
-        val cifrado = CriptografiaZeroKnowledge.criptografar(segredoOriginal, chaveValidada!!)
+        val cifrado = CriptografiaZeroKnowledge.criptografar(segredoOriginal, chaveValidada)
         assertTrue(cifrado.startsWith("enc:v1:"))
         assertFalse(cifrado.contains(segredoOriginal))
 
@@ -28,15 +27,14 @@ class CriptografiaZeroKnowledgeTest {
         assertEquals(segredoOriginal, decifrado)
     }
 
-    @Test
+    @Test(expected = SecurityException::class)
     fun `rejeita chave incorreta ou ciphertext adulterado`() {
         val setup = CriptografiaZeroKnowledge.criarConfiguracaoInicial("ChaveCorreta#1")
-        val chaveErrada = CriptografiaZeroKnowledge.verificarEDerivarChave(
-            fraseMestra = "ChaveInvasor#2",
-            saltBase64 = setup.saltBase64,
+        CriptografiaZeroKnowledge.verificarEDerivarChave(
+            passphrase = "ChaveInvasor#2",
+            saltB64 = setup.saltB64,
             verificadorZk = setup.verificadorZk,
             iteracoes = setup.iteracoes
         )
-        assertNull(chaveErrada)
     }
 }
