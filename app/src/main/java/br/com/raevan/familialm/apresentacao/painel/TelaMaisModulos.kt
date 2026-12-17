@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TelaMaisModulos(
     aoNavegarParaMuse: () -> Unit = {},
+    aoNavegarParaVinculos: () -> Unit = {},
     aoNavegarParaSaude: () -> Unit = {},
     aoNavegarParaUsuarios: () -> Unit = {},
     aoNavegarParaEventos: () -> Unit,
@@ -102,6 +103,16 @@ fun TelaMaisModulos(
                     icone = Icons.Default.AutoAwesome,
                     corDestaque = VerdeEsmeralda,
                     aoClicar = aoNavegarParaMuse
+                )
+            }
+
+            item {
+                CartaoItemModulo(
+                    titulo = "🔗 Vínculos de Contas (Google & Serviços)",
+                    subtitulo = "Conecte Google Agenda/Gmail/Drive, WhatsApp, Ev Externa Live e Outlook ICS",
+                    icone = Icons.Default.Link,
+                    corDestaque = AzulPrimario,
+                    aoClicar = aoNavegarParaVinculos
                 )
             }
 

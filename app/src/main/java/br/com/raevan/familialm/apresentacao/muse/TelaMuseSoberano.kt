@@ -162,17 +162,13 @@ fun TelaMuseSoberano(
     val iniciarFalaMicrofone: () -> Unit = {
         sintetizadorVoz.parar()
         falandoAgora = false
-        viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.OUVINDO)
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Pode falar com a $nomeAtivo...")
-        }
-        try {
-            launcherVoz.launch(intent)
-        } catch (_: Exception) {
-            viewModel.definirEstadoAvatar(EstadoAnimacaoAvatar.IDLE)
-        }
+        contexto.startActivity(
+            Intent(contexto, EvAssistActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(EvAssistActivity.EXTRA_ESCOPO_INICIAL, estado.escopo.valorApi)
+                putExtra(EvAssistActivity.EXTRA_INICIAR_MODO_LIVE, true)
+            }
+        )
     }
 
     val sugestoesAmigaveis = if (ehPessoal) {
@@ -362,6 +358,22 @@ fun TelaMuseSoberano(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Botão direto para Live Conversation (Conversa Direta Contínua!)
+                        Surface(
+                            onClick = { iniciarFalaMicrofone() },
+                            shape = RoundedCornerShape(50),
+                            color = corDestaque,
+                            shadowElevation = 2.dp
+                        ) {
+                            Text(
+                                text = "🎧 Live",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+
                         abas.forEachIndexed { idx, rotulo ->
                             val selecionada = abaEfetiva == idx
                             Surface(
@@ -411,6 +423,40 @@ fun TelaMuseSoberano(
                         modifier = Modifier.weight(1f)
                     )
                     Text("Ativar", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = corDestaque)
+                }
+            }
+        } else if (temPermissaoMic && !Settings.canDrawOverlays(contexto) && !tecladoVisivel && abaEfetiva == 0) {
+            Surface(
+                onClick = {
+                    runCatching {
+                        contexto.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${contexto.packageName}")
+                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                        )
+                    }
+                },
+                color = corDestaqueSuave.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, corDestaque.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "🪟 Abrir Tela Live da Ev fora do App • Toque para permitir sobreposição",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = corDestaque,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("Liberar", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = corDestaque)
                 }
             }
         }

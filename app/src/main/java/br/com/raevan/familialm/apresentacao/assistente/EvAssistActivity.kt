@@ -1,20 +1,27 @@
 package br.com.raevan.familialm.apresentacao.assistente
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +30,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
@@ -52,28 +60,30 @@ import br.com.raevan.familialm.dominio.modelos.MensagemMuse
 import br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv
 import br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv
 import br.com.raevan.familialm.nucleo.assistente.SintetizadorVozEv
-import br.com.raevan.familialm.nucleo.di.ProvedorDependencias
-import br.com.raevan.familialm.nucleo.seguranca.GerenciadorChaveZeroKnowledge
 import br.com.raevan.familialm.nucleo.tema.TemaHomeHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.Locale
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
- * Overlay Flutuante Transparente da Ev (estilo Gemini / Bixby) que sobe sobre qualquer aplicativo
- * ao segurar o Botão Power, usar gesto de canto, apertar o fone Bluetooth, tocar no Bloco Rápido,
- * tocar no Widget ou dizer "Oi Ev" / "Ei Ev".
+ * Overlay Externo Transparente da Ev (estilo Google / Gemini Live Pill + Glow Aurora nas bordas)
+ * com Modo "Live Conversation" (conversa direta contínua ida-e-volta sem tocar na tela)
+ * e captura passiva via AudioRecord 16kHz PCM que NÃO pausa a música do usuário!
  */
 class EvAssistActivity : ComponentActivity() {
 
     private val gatilhoNovaIntent = mutableStateOf(0L)
     private val comandoInicialState = mutableStateOf<String?>(null)
     private val escopoForcadoState = mutableStateOf<EscopoMuse?>(null)
+    private val iniciarLiveState = mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,17 +102,18 @@ class EvAssistActivity : ComponentActivity() {
 
         setContent {
             TemaHomeHub {
-                OverlayFlutuanteEv(
+                OverlayExternoLiveEv(
                     gatilhoSessao = gatilhoNovaIntent.value,
                     comandoInicial = comandoInicialState.value,
                     escopoForcado = escopoForcadoState.value,
+                    iniciarEmModoLive = iniciarLiveState.value,
                     aoConsumirComandoInicial = { comandoInicialState.value = null },
                     aoFechar = { finish() },
-                    aoAbrirAppCompleto = {
+                    aoAbrirRotaApp = { rota ->
                         startActivity(
                             Intent(this, MainActivity::class.java).apply {
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                putExtra("EXTRA_ABRIR_ABA", "muse")
+                                putExtra("EXTRA_ABRIR_ABA", rota)
                             }
                         )
                         finish()
@@ -126,6 +137,7 @@ class EvAssistActivity : ComponentActivity() {
         comandoInicialState.value = cmd
         val escStr = intent?.getStringExtra(EXTRA_ESCOPO_INICIAL)
         escopoForcadoState.value = escStr?.let { EscopoMuse.deValor(it) }
+        iniciarLiveState.value = intent?.getBooleanExtra(EXTRA_INICIAR_MODO_LIVE, true) ?: true
     }
 
     override fun onStop() {
@@ -142,17 +154,28 @@ class EvAssistActivity : ComponentActivity() {
         const val EXTRA_ORIGEM_ACIONAMENTO = "EXTRA_ORIGEM_ACIONAMENTO"
         const val EXTRA_COMANDO_INICIAL = "EXTRA_COMANDO_INICIAL"
         const val EXTRA_ESCOPO_INICIAL = "EXTRA_ESCOPO_INICIAL"
+        const val EXTRA_INICIAR_MODO_LIVE = "EXTRA_INICIAR_MODO_LIVE"
     }
 }
 
+private val FRASES_ENCERRAR_LIVE = listOf(
+    "tchau ev",
+    "ate logo ev",
+    "encerrar conversa",
+    "pode fechar",
+    "fechar conversa",
+    "parar conversa"
+)
+
 @Composable
-private fun OverlayFlutuanteEv(
+private fun OverlayExternoLiveEv(
     gatilhoSessao: Long,
     comandoInicial: String?,
     escopoForcado: EscopoMuse?,
+    iniciarEmModoLive: Boolean,
     aoConsumirComandoInicial: () -> Unit,
     aoFechar: () -> Unit,
-    aoAbrirAppCompleto: () -> Unit
+    aoAbrirRotaApp: (String) -> Unit
 ) {
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -161,6 +184,12 @@ private fun OverlayFlutuanteEv(
     var escopoAtivo by remember(escopoForcado) {
         mutableStateOf(escopoForcado ?: prefs.escopoPadrao)
     }
+    var modoLiveAtivo by remember(iniciarEmModoLive) { mutableStateOf(iniciarEmModoLive) }
+    var mostrarCampoTeclado by remember { mutableStateOf(false) }
+    var mostrarAtalhosCasa by remember { mutableStateOf(false) }
+    var mostrarMenuOpcoes by remember { mutableStateOf(false) }
+    var mostrarHistoricoRecente by remember { mutableStateOf(false) }
+
     var estadoAvatar by remember { mutableStateOf(EstadoAnimacaoAvatar.IDLE) }
     var avatarFamilia by remember { mutableStateOf(ConfigAvatarMuse.PADRAO_FAMILIA) }
     var avatarPessoal by remember { mutableStateOf(ConfigAvatarMuse.PADRAO_PESSOAL) }
@@ -168,29 +197,27 @@ private fun OverlayFlutuanteEv(
 
     var textoDigitado by remember { mutableStateOf("") }
     var transcricaoUsuario by remember { mutableStateOf("") }
-    var respostaEv by remember { mutableStateOf("Olá! Sou a Ev. Como posso ajudar agora?") }
-    var statusSubtitulo by remember { mutableStateOf("🛡️ Enclave AES-256-GCM pronto") }
-    var gravandoWhisper by remember { mutableStateOf(false) }
-    var escutandoSttNativo by remember { mutableStateOf(false) }
+    var respostaEv by remember { mutableStateOf("") }
+    var statusPill by remember { mutableStateOf("Perguntar à Ev...") }
+    var gravandoAudio by remember { mutableStateOf(false) }
+    var nivelVozNormalizado by remember { mutableFloatStateOf(0.15f) }
 
-    var recorderRef by remember { mutableStateOf<MediaRecorder?>(null) }
-    var arquivoAudioRef by remember { mutableStateOf<File?>(null) }
-    var jobGravacaoVad by remember { mutableStateOf<Job?>(null) }
-    var sttRef by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var jobCapturaVoz by remember { mutableStateOf<Job?>(null) }
     val sintetizadorVoz = remember(contexto) { SintetizadorVozEv(contexto) }
 
     val familiaId = remember {
         runCatching { GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva() }
             .getOrDefault(GerenciadorSessao.DEFAULT_FAMILIA_ID)
     }
+    val uidAtual = remember {
+        runCatching { GerenciadorSessao.obterInstancia().obterUsuarioIdAtivo().takeIf { it.isNotBlank() } }.getOrNull()
+    }
 
-    // Carrega visual personalizado do avatar da Ev em background
     LaunchedEffect(familiaId, escopoAtivo) {
         runCatching {
-            val uid = runCatching { GerenciadorSessao.obterInstancia().obterUsuarioIdAtivo().takeIf { it.isNotBlank() } }.getOrNull()
             val visao = ClienteMuseApi.obterOverviewCompleto(
                 familiaId = familiaId,
-                usuarioId = uid,
+                usuarioId = uidAtual,
                 escopo = escopoAtivo
             )
             avatarFamilia = visao.config.avatarFamilia
@@ -201,42 +228,61 @@ private fun OverlayFlutuanteEv(
 
     DisposableEffect(sintetizadorVoz) {
         onDispose {
-            jobGravacaoVad?.cancel()
-            runCatching { recorderRef?.stop() }
-            runCatching { recorderRef?.release() }
-            runCatching { arquivoAudioRef?.delete() }
-            runCatching { sttRef?.destroy() }
+            jobCapturaVoz?.cancel()
             sintetizadorVoz.encerrar()
         }
     }
+
+    lateinit var iniciarEscutaPassivaSemPararMusica: () -> Unit
 
     fun enviarPerguntaParaEv(pergunta: String) {
         val limpa = pergunta.trim()
         if (limpa.isBlank()) {
             estadoAvatar = EstadoAnimacaoAvatar.IDLE
-            statusSubtitulo = "Toque no microfone para falar com a Ev"
+            statusPill = if (modoLiveAtivo) "Live • Pode falar com a $nomeAgente" else "Perguntar à $nomeAgente..."
             return
         }
+
+        val norm = limpa.lowercase()
+            .replace("á", "a").replace("é", "e").replace("ê", "e")
+        val pediuParaFechar = FRASES_ENCERRAR_LIVE.any { norm.contains(it) }
+
         transcricaoUsuario = limpa
         textoDigitado = ""
         estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
-        statusSubtitulo = "✨ Pensando na sua resposta..."
+        statusPill = "✨ $nomeAgente pensando..."
         sintetizadorVoz.parar()
+
+        if (pediuParaFechar) {
+            val despedida = "Até já! Estarei por aqui se precisar!"
+            respostaEv = despedida
+            modoLiveAtivo = false
+            if (prefs.responderPorVoz) {
+                sintetizadorVoz.falar(
+                    texto = despedida,
+                    vozId = prefs.vozEvId,
+                    aoIniciar = { estadoAvatar = EstadoAnimacaoAvatar.FALANDO },
+                    aoConcluir = { aoFechar() }
+                )
+            } else {
+                aoFechar()
+            }
+            return
+        }
 
         scope.launch {
             val gs = runCatching { GerenciadorSessao.obterInstancia() }.getOrNull()
-            val uid = gs?.obterUsuarioIdAtivo()?.takeIf { it.isNotBlank() }
             val unome = gs?.obterUsuarioNomeAtivo()?.takeIf { it.isNotBlank() } ?: "Família"
             val uperfil = gs?.obterUsuarioPerfilAtivo()?.takeIf { it.isNotBlank() } ?: "pai_admin"
 
             CacheConversaEv.adicionarMensagem(
                 familiaId = familiaId,
                 escopo = escopoAtivo,
-                usuarioId = uid,
+                usuarioId = uidAtual,
                 mensagem = MensagemMuse(
                     id = "u-${System.currentTimeMillis()}",
                     escopo = escopoAtivo.valorApi,
-                    superficie = "assistente_android_voz",
+                    superficie = if (modoLiveAtivo) "ev_live_conversation" else "assistente_android_voz",
                     papel = "user",
                     conteudo = limpa
                 )
@@ -245,23 +291,22 @@ private fun OverlayFlutuanteEv(
             val resp = ClienteMuseApi.conversarComMuse(
                 mensagem = limpa,
                 familiaId = familiaId,
-                usuarioId = uid,
+                usuarioId = uidAtual,
                 usuarioNome = unome,
                 usuarioPerfil = uperfil,
                 escopo = escopoAtivo,
-                superficie = "assistente_android_voz"
+                superficie = if (modoLiveAtivo) "ev_live_conversation" else "assistente_android_voz"
             )
             respostaEv = resp.resposta
-            statusSubtitulo = "🔒 Resposta protegida da $nomeAgente"
 
             CacheConversaEv.adicionarMensagem(
                 familiaId = familiaId,
                 escopo = escopoAtivo,
-                usuarioId = uid,
+                usuarioId = uidAtual,
                 mensagem = MensagemMuse(
                     id = "a-${System.currentTimeMillis()}",
                     escopo = escopoAtivo.valorApi,
-                    superficie = "assistente_android_voz",
+                    superficie = if (modoLiveAtivo) "ev_live_conversation" else "assistente_android_voz",
                     papel = "assistant",
                     conteudo = resp.resposta,
                     provedorIa = resp.provedorIa,
@@ -275,183 +320,198 @@ private fun OverlayFlutuanteEv(
                     vozId = prefs.vozEvId,
                     aoIniciar = {
                         estadoAvatar = EstadoAnimacaoAvatar.FALANDO
-                        statusSubtitulo = "🔊 Falando com você..."
+                        statusPill = "🌸 $nomeAgente falando..."
                     },
                     aoConcluir = {
                         estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                        statusSubtitulo = "✨ Pronta • Toque no microfone para continuar"
+                        if (modoLiveAtivo) {
+                            scope.launch {
+                                delay(280L)
+                                if (modoLiveAtivo) {
+                                    iniciarEscutaPassivaSemPararMusica()
+                                }
+                            }
+                        } else {
+                            statusPill = "Perguntar à $nomeAgente..."
+                        }
                     }
                 )
             } else {
-                estadoAvatar = EstadoAnimacaoAvatar.COMEMORANDO
-                delay(1400L)
                 estadoAvatar = EstadoAnimacaoAvatar.IDLE
-            }
-        }
-    }
-
-    fun iniciarFallbackSpeechRecognizer() {
-        if (!SpeechRecognizer.isRecognitionAvailable(contexto)) {
-            estadoAvatar = EstadoAnimacaoAvatar.IDLE
-            statusSubtitulo = "Digite seu comando abaixo para a Ev"
-            return
-        }
-        runCatching { sttRef?.destroy() }
-        escutandoSttNativo = true
-        estadoAvatar = EstadoAnimacaoAvatar.OUVINDO
-        statusSubtitulo = "🎙️ Ouvindo você (STT Local)..."
-
-        val rec = SpeechRecognizer.createSpeechRecognizer(contexto)
-        sttRef = rec
-        rec.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() {
-                escutandoSttNativo = false
-            }
-
-            override fun onError(error: Int) {
-                escutandoSttNativo = false
-                estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                statusSubtitulo = "Não ouvi nada • Toque no microfone para falar"
-            }
-
-            override fun onResults(results: Bundle?) {
-                escutandoSttNativo = false
-                val falado = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
-                enviarPerguntaParaEv(falado)
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val parcial = partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
-                if (parcial.isNotBlank()) {
-                    transcricaoUsuario = parcial
+                if (modoLiveAtivo) {
+                    delay(350L)
+                    iniciarEscutaPassivaSemPararMusica()
+                } else {
+                    statusPill = "Perguntar à $nomeAgente..."
                 }
             }
-
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-
-        val intentStt = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        runCatching { rec.startListening(intentStt) }.onFailure {
-            escutandoSttNativo = false
-            estadoAvatar = EstadoAnimacaoAvatar.IDLE
         }
     }
 
-    fun finalizarGravacaoWhisperETranscrever() {
-        if (!gravandoWhisper) return
-        gravandoWhisper = false
-        jobGravacaoVad?.cancel()
-        val rec = recorderRef
-        val arq = arquivoAudioRef
-        recorderRef = null
+    @SuppressLint("MissingPermission")
+    iniciarEscutaPassivaSemPararMusica = {
+        val temMic = ContextCompat.checkSelfPermission(
+            contexto,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
 
-        runCatching { rec?.stop() }
-        runCatching { rec?.release() }
-
-        if (arq == null || !arq.exists() || arq.length() < 400L) {
-            runCatching { arq?.delete() }
-            iniciarFallbackSpeechRecognizer()
-            return
-        }
-
-        estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
-        statusSubtitulo = "⚡ Transcrevendo no Faster-Whisper GPU Privado..."
-        scope.launch {
-            val textoWhisper = ClienteMuseApi.transcreverAudioPrivado(arq, "audio/mp4")
-            runCatching { arq.delete() }
-            if (!textoWhisper.isNullOrBlank()) {
-                enviarPerguntaParaEv(textoWhisper)
-            } else {
-                // Fallback transparente caso o servidor Whisper esteja inacessível
-                iniciarFallbackSpeechRecognizer()
-            }
-        }
-    }
-
-    fun iniciarCapturaVozInteligente() {
-        sintetizadorVoz.parar()
-        if (!prefs.preferirWhisperPrivado) {
-            iniciarFallbackSpeechRecognizer()
-            return
-        }
-
-        try {
-            val arqTemp = File(contexto.cacheDir, "ev_voz_${System.currentTimeMillis()}.m4a")
-            val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(contexto)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            mr.setAudioSource(MediaRecorder.AudioSource.MIC)
-            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mr.setAudioSamplingRate(16000)
-            mr.setAudioEncodingBitRate(32000)
-            mr.setOutputFile(arqTemp.absolutePath)
-            mr.prepare()
-            mr.start()
-
-            recorderRef = mr
-            arquivoAudioRef = arqTemp
-            gravandoWhisper = true
+        if (temMic) {
+            sintetizadorVoz.parar()
+            jobCapturaVoz?.cancel()
+            gravandoAudio = true
             estadoAvatar = EstadoAnimacaoAvatar.OUVINDO
-            statusSubtitulo = "🎙️ Ouvindo você (Whisper Privado)... Pode falar!"
+            statusPill = if (modoLiveAtivo) "🎧 Live • Ouvindo você..." else "🎙️ Ouvindo você..."
 
-            // Detecção automática de fim de fala (VAD por amplitude)
-            jobGravacaoVad?.cancel()
-            jobGravacaoVad = scope.launch(Dispatchers.Main) {
-                val inicioMs = System.currentTimeMillis()
-                var detectouFala = false
-                var ultimoSomMs = inicioMs
+            jobCapturaVoz = scope.launch(Dispatchers.IO) {
+                val sampleRate = 16000
+                val frameSamples = 320
+                val minBuf = AudioRecord.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(frameSamples * 10)
 
-                while (isActive && gravandoWhisper) {
-                    delay(150L)
-                    val amp = runCatching { mr.maxAmplitude }.getOrDefault(0)
-                    val agora = System.currentTimeMillis()
-                    if (amp > 1400) {
-                        detectouFala = true
-                        ultimoSomMs = agora
-                    }
-                    // Se já falou e ficou 1.35s em silêncio, encerra e envia sozinho!
-                    if (detectouFala && (agora - ultimoSomMs) >= 1350L) {
-                        finalizarGravacaoWhisperETranscrever()
-                        break
-                    }
-                    // Timeout máximo de segurança (9s com fala ou 5.5s em silêncio total)
-                    if ((!detectouFala && agora - inicioMs >= 5500L) || (agora - inicioMs >= 9500L)) {
-                        if (detectouFala) {
-                            finalizarGravacaoWhisperETranscrever()
-                        } else {
-                            gravandoWhisper = false
-                            runCatching { mr.stop() }
-                            runCatching { mr.release() }
-                            runCatching { arqTemp.delete() }
-                            recorderRef = null
+                var recorder: AudioRecord? = null
+                try {
+                    recorder = runCatching {
+                        AudioRecord(
+                            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                            sampleRate,
+                            AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                            minBuf
+                        )
+                    }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED }
+                        ?: runCatching {
+                            AudioRecord(
+                                MediaRecorder.AudioSource.MIC,
+                                sampleRate,
+                                AudioFormat.CHANNEL_IN_MONO,
+                                AudioFormat.ENCODING_PCM_16BIT,
+                                minBuf
+                            )
+                        }.getOrNull()
+
+                    if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+                        withContext(Dispatchers.Main) {
+                            gravandoAudio = false
                             estadoAvatar = EstadoAnimacaoAvatar.IDLE
-                            statusSubtitulo = "Toque no microfone quando quiser falar"
+                            statusPill = "Perguntar à $nomeAgente..."
                         }
-                        break
+                        return@launch
                     }
+
+                    recorder.startRecording()
+                    val buf = ShortArray(frameSamples)
+                    val preRoll = ArrayDeque<ShortArray>(22)
+                    val capturados = ArrayList<ShortArray>(450)
+
+                    var pisoRms = 210.0
+                    var detectouVoz = false
+                    var framesVoz = 0
+                    var framesSilencio = 0
+                    val inicioMs = System.currentTimeMillis()
+                    val timeoutSemFalarMs = if (modoLiveAtivo) 16000L else 6500L
+
+                    while (isActive && gravandoAudio) {
+                        val n = recorder.read(buf, 0, frameSamples)
+                        if (n <= 0) {
+                            delay(20L)
+                            continue
+                        }
+                        val copia = if (n == frameSamples) buf.copyOf() else buf.copyOf(n)
+                        var soma = 0.0
+                        for (s in copia) {
+                            val v = s.toDouble()
+                            soma += v * v
+                        }
+                        val rms = sqrt(soma / copia.size)
+                        val normUi = ((rms - 150.0) / 2400.0).toFloat().coerceIn(0.08f, 1.0f)
+                        nivelVozNormalizado = normUi
+
+                        val limiarInicio = max(350.0, pisoRms * 2.2)
+                        val limiarCont = max(250.0, pisoRms * 1.55)
+
+                        if (!detectouVoz) {
+                            if (rms >= limiarInicio) {
+                                detectouVoz = true
+                                framesVoz = 1
+                                framesSilencio = 0
+                                capturados.addAll(preRoll)
+                                capturados.add(copia)
+                                preRoll.clear()
+                            } else {
+                                pisoRms = (pisoRms * 0.96 + rms * 0.04).coerceIn(130.0, 1200.0)
+                                if (preRoll.size >= 20) preRoll.removeFirst()
+                                preRoll.addLast(copia)
+                                if (System.currentTimeMillis() - inicioMs >= timeoutSemFalarMs) {
+                                    break
+                                }
+                            }
+                        } else {
+                            capturados.add(copia)
+                            if (rms >= limiarCont) {
+                                framesVoz++
+                                framesSilencio = 0
+                            } else {
+                                framesSilencio++
+                            }
+                            if (framesSilencio >= 46 || capturados.size >= 500) {
+                                break
+                            }
+                        }
+                    }
+
+                    runCatching { recorder.stop() }
+                    runCatching { recorder.release() }
+                    recorder = null
+
+                    withContext(Dispatchers.Main) {
+                        gravandoAudio = false
+                        nivelVozNormalizado = 0.15f
+                    }
+
+                    if (detectouVoz && framesVoz >= 10) {
+                        withContext(Dispatchers.Main) {
+                            estadoAvatar = EstadoAnimacaoAvatar.PENSANDO
+                            statusPill = "⚡ Ouvindo..."
+                        }
+                        val wav = gerarWavEmMemoria(capturados, sampleRate)
+                        val texto = ClienteMuseApi.transcreverBytesAudioPrivado(
+                            bytesAudio = wav,
+                            nomeArquivo = "ev_live.wav",
+                            mimeType = "audio/wav"
+                        )?.trim().orEmpty()
+
+                        withContext(Dispatchers.Main) {
+                            if (texto.isNotBlank()) {
+                                enviarPerguntaParaEv(texto)
+                            } else if (modoLiveAtivo) {
+                                delay(220L)
+                                if (modoLiveAtivo) iniciarEscutaPassivaSemPararMusica()
+                            } else {
+                                estadoAvatar = EstadoAnimacaoAvatar.IDLE
+                                statusPill = "Perguntar à $nomeAgente..."
+                            }
+                        }
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            estadoAvatar = EstadoAnimacaoAvatar.IDLE
+                            statusPill = if (modoLiveAtivo) "Live pausado • Toque para retomar" else "Perguntar à $nomeAgente..."
+                            modoLiveAtivo = false
+                        }
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        gravandoAudio = false
+                        estadoAvatar = EstadoAnimacaoAvatar.IDLE
+                        statusPill = "Perguntar à $nomeAgente..."
+                    }
+                } finally {
+                    runCatching { recorder?.stop() }
+                    runCatching { recorder?.release() }
                 }
             }
-        } catch (_: Exception) {
-            gravandoWhisper = false
-            iniciarFallbackSpeechRecognizer()
         }
     }
 
@@ -459,20 +519,16 @@ private fun OverlayFlutuanteEv(
         contract = ActivityResultContracts.RequestPermission()
     ) { concedida ->
         if (concedida) {
-            iniciarCapturaVozInteligente()
+            iniciarEscutaPassivaSemPararMusica()
         } else {
-            statusSubtitulo = "Permissão de microfone negada • Digite seu pedido abaixo"
+            mostrarCampoTeclado = true
+            statusPill = "Digite sua mensagem para a $nomeAgente..."
         }
     }
 
-    fun acionarOuPararMicrofone() {
-        if (gravandoWhisper) {
-            finalizarGravacaoWhisperETranscrever()
-            return
-        }
-        if (escutandoSttNativo) {
-            runCatching { sttRef?.stopListening() }
-            escutandoSttNativo = false
+    fun tocarBotaoMicrofone() {
+        if (gravandoAudio) {
+            gravandoAudio = false
             return
         }
         val temMic = ContextCompat.checkSelfPermission(
@@ -480,212 +536,669 @@ private fun OverlayFlutuanteEv(
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (temMic) {
-            iniciarCapturaVozInteligente()
+            iniciarEscutaPassivaSemPararMusica()
         } else {
             launcherPermissaoMic.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
-    // Ao abrir o overlay (ou receber nova intent "Oi Ev, desliga a luz"), executa na hora!
+    fun alternarModoLiveConversation() {
+        val novoModo = !modoLiveAtivo
+        modoLiveAtivo = novoModo
+        if (novoModo) {
+            sintetizadorVoz.parar()
+            val temMic = ContextCompat.checkSelfPermission(
+                contexto,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (temMic) {
+                iniciarEscutaPassivaSemPararMusica()
+            } else {
+                launcherPermissaoMic.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            gravandoAudio = false
+            jobCapturaVoz?.cancel()
+            sintetizadorVoz.parar()
+            estadoAvatar = EstadoAnimacaoAvatar.IDLE
+            statusPill = "Perguntar à $nomeAgente..."
+        }
+    }
+
     LaunchedEffect(gatilhoSessao, comandoInicial) {
         if (!comandoInicial.isNullOrBlank()) {
             val cmd = comandoInicial
             aoConsumirComandoInicial()
             enviarPerguntaParaEv(cmd)
         } else {
-            delay(180L)
-            acionarOuPararMicrofone()
+            delay(140L)
+            tocarBotaoMicrofone()
         }
     }
 
-    val corDestaque = if (escopoAtivo == EscopoMuse.PESSOAL) Color(0xFF6366F1) else Color(0xFF10B981)
+    val transicaoAurora = rememberInfiniteTransition(label = "aurora_ev")
+    val pulsoAurora by transicaoAurora.animateFloat(
+        initialValue = 0.24f,
+        targetValue = 0.52f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulso_aurora"
+    )
+
+    val corPrincipalAurora = when {
+        estadoAvatar == EstadoAnimacaoAvatar.FALANDO -> Color(0xFFEC4899)
+        modoLiveAtivo -> Color(0xFF10B981)
+        escopoAtivo == EscopoMuse.PESSOAL -> Color(0xFF6366F1)
+        else -> Color(0xFF14B8A6)
+    }
+    val intensidadeBorda = (pulsoAurora + nivelVozNormalizado * 0.35f).coerceIn(0.22f, 0.78f)
     val avatarExibido = if (escopoAtivo == EscopoMuse.PESSOAL) avatarPessoal else avatarFamilia
+
+    val historicoRecente = remember(transcricaoUsuario, respostaEv) {
+        CacheConversaEv.obterMensagens(familiaId, escopoAtivo, uidAtual).takeLast(6)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color(0xFF060911).copy(alpha = 0.24f))
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() }
-            ) { aoFechar() },
-        contentAlignment = Alignment.BottomCenter
+            ) { aoFechar() }
     ) {
-        Surface(
+        // 1. GLOW AURORA COLORIDO NAS BORDAS INFERIOR E LATERAIS (estilo Gemini / Google Overlay!)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-                .navigationBarsPadding()
-                .imePadding()
+                .fillMaxHeight(0.55f)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFF3B82F6).copy(alpha = intensidadeBorda * 0.28f),
+                            corPrincipalAurora.copy(alpha = intensidadeBorda * 0.55f),
+                            Color(0xFFF59E0B).copy(alpha = intensidadeBorda * 0.34f)
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(18.dp)
+                .align(Alignment.CenterStart)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(corPrincipalAurora.copy(alpha = intensidadeBorda * 0.5f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(18.dp)
+                .align(Alignment.CenterEnd)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color(0xFF6366F1).copy(alpha = intensidadeBorda * 0.5f))
+                    )
+                )
+        )
+
+        // 2. BARRA SUPERIOR TRANSLÚCIDA: [ X ]        Ev        [ 🕒 ] [ ⋮ ]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter)
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
-                ) { /* Mantém aberto ao clicar dentro do card */ },
-            shape = RoundedCornerShape(28.dp),
-            tonalElevation = 12.dp,
-            shadowElevation = 20.dp,
-            color = MaterialTheme.colorScheme.surface
+                ) { },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                corDestaque.copy(alpha = 0.14f),
-                                MaterialTheme.colorScheme.surface
-                            )
-                        )
-                    )
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                onClick = aoFechar,
+                shape = CircleShape,
+                color = Color(0xFF1F242D).copy(alpha = 0.78f),
+                modifier = Modifier.size(44.dp)
             ) {
-                // Barra superior: Indicador + Chave Pessoal/Família + Abrir App + Fechar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = escopoAtivo == EscopoMuse.FAMILIA,
-                            onClick = { escopoAtivo = EscopoMuse.FAMILIA },
-                            label = { Text("🏠 Casa", fontSize = 12.sp) }
-                        )
-                        FilterChip(
-                            selected = escopoAtivo == EscopoMuse.PESSOAL,
-                            onClick = { escopoAtivo = EscopoMuse.PESSOAL },
-                            label = { Text("👤 Pessoal 🔒", fontSize = 12.sp) }
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = aoAbrirAppCompleto) {
-                            Text("Abrir Ev", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        IconButton(onClick = aoFechar) {
-                            Icon(Icons.Default.Close, contentDescription = "Fechar")
-                        }
-                    }
-                }
-
-                // Avatar vivo da Ev + Botão grande de Microfone Pulsante
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    AvatarMuseAnimado(
-                        config = avatarExibido,
-                        estado = estadoAvatar,
-                        tamanho = 76.dp
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Fechar Ev",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "$nomeAgente • Assistente da Casa",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            text = statusSubtitulo,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    FloatingActionButton(
-                        onClick = { acionarOuPararMicrofone() },
-                        shape = CircleShape,
-                        containerColor = if (gravandoWhisper || escutandoSttNativo) Color(0xFFEF4444) else corDestaque,
-                        contentColor = Color.White
-                    ) {
-                        Icon(
-                            imageVector = if (gravandoWhisper || escutandoSttNativo) Icons.Default.Stop else Icons.Default.Mic,
-                            contentDescription = "Falar com a Ev"
-                        )
-                    }
                 }
+            }
 
-                // Transcrição do que o usuário acabou de dizer
-                AnimatedVisibility(visible = transcricaoUsuario.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = nomeAgente,
+                    color = Color.White,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+                if (modoLiveAtivo) {
                     Surface(
-                        color = corDestaque.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF10B981).copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, Color(0xFF34D399))
                     ) {
                         Text(
-                            text = "🗣️ \"$transcricaoUsuario\"",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            text = "● LIVE",
+                            color = Color(0xFFA7F3D0),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    onClick = { mostrarHistoricoRecente = !mostrarHistoricoRecente },
+                    shape = CircleShape,
+                    color = Color(0xFF1F242D).copy(alpha = 0.78f),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = "Histórico da conversa",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
 
-                // Resposta da Ev
+                Box {
+                    Surface(
+                        onClick = { mostrarMenuOpcoes = true },
+                        shape = CircleShape,
+                        color = Color(0xFF1F242D).copy(alpha = 0.78f),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "Opções da Ev",
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = mostrarMenuOpcoes,
+                        onDismissRequest = { mostrarMenuOpcoes = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("💬 Abrir Central Completa da Ev") },
+                            onClick = {
+                                mostrarMenuOpcoes = false
+                                aoAbrirRotaApp("muse")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (escopoAtivo == EscopoMuse.FAMILIA) "👤 Mudar para Modo Pessoal 🔒"
+                                    else "🏠 Mudar para Modo Família"
+                                )
+                            },
+                            onClick = {
+                                mostrarMenuOpcoes = false
+                                escopoAtivo = if (escopoAtivo == EscopoMuse.FAMILIA) EscopoMuse.PESSOAL else EscopoMuse.FAMILIA
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🔗 Vínculos de Contas (Google & Serviços)") },
+                            onClick = {
+                                mostrarMenuOpcoes = false
+                                aoAbrirRotaApp("vinculos_contas")
+                            }
+                        )
+                        HorizontalDivider()
+                        SintetizadorVozEv.CATALOGO_VOZES.forEach { perfil ->
+                            val selecionada = prefs.vozEvId == perfil.id
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "${perfil.emoji} Voz ${perfil.nome} (${perfil.subtitulo})" +
+                                            if (selecionada) " ✓" else ""
+                                    )
+                                },
+                                onClick = {
+                                    mostrarMenuOpcoes = false
+                                    PreferenciasAssistenteEv.definirVozEv(contexto, perfil.id)
+                                    sintetizadorVoz.falar(perfil.frasePrevia, perfil.id)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. ZONA INFERIOR: BALÕES DE CONVERSA AO VIVO + PÍLULA PRETA FLUTUANTE
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ) { },
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimatedVisibility(visible = mostrarHistoricoRecente && historicoRecente.isNotEmpty()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF111318).copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "🕒 Conversa Recente com a $nomeAgente",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Abrir tudo →",
+                                color = Color(0xFF34D399),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { aoAbrirRotaApp("muse") }
+                            )
+                        }
+                        historicoRecente.forEach { msg ->
+                            val ehUser = msg.papel == "user"
+                            Text(
+                                text = (if (ehUser) "Você: " else "🌸 $nomeAgente: ") + msg.conteudo,
+                                color = if (ehUser) Color(0xFF93C5FD) else Color.White.copy(alpha = 0.92f),
+                                fontSize = 12.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = transcricaoUsuario.isNotBlank() || respostaEv.isNotBlank() || modoLiveAtivo
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF111318).copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, corPrincipalAurora.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = respostaEv,
-                        modifier = Modifier.padding(14.dp),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
-                }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (modoLiveAtivo) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OndasVozLive(
+                                        ativo = gravandoAudio || estadoAvatar == EstadoAnimacaoAvatar.FALANDO,
+                                        nivel = nivelVozNormalizado,
+                                        cor = corPrincipalAurora
+                                    )
+                                    Text(
+                                        text = when {
+                                            estadoAvatar == EstadoAnimacaoAvatar.FALANDO -> "🌸 $nomeAgente falando (toque p/ falar)"
+                                            estadoAvatar == EstadoAnimacaoAvatar.PENSANDO -> "✨ $nomeAgente pensando..."
+                                            gravandoAudio -> "🎧 Conversa Direta • Pode falar!"
+                                            else -> "🎧 Conversa Direta pronta"
+                                        },
+                                        color = Color(0xFFA7F3D0),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
 
-                // Ações rápidas 1-toque (Casa Inteligente & Finanças)
+                                if (estadoAvatar == EstadoAnimacaoAvatar.FALANDO) {
+                                    TextButton(
+                                        onClick = {
+                                            sintetizadorVoz.parar()
+                                            iniciarEscutaPassivaSemPararMusica()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Falar agora", color = Color(0xFFFBBF24), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (transcricaoUsuario.isNotBlank()) {
+                            Text(
+                                text = "\"$transcricaoUsuario\"",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        if (respostaEv.isNotBlank()) {
+                            Text(
+                                text = respostaEv,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                modifier = Modifier
+                                    .heightIn(max = 190.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = mostrarAtalhosCasa) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AssistChip(
-                        onClick = { enviarPerguntaParaEv("Desliga a luz") },
-                        label = { Text("💡 Desligar luz", fontSize = 12.sp) }
-                    )
-                    AssistChip(
-                        onClick = { enviarPerguntaParaEv("Liga a luz da sala") },
-                        label = { Text("🛋️ Luz da Sala", fontSize = 12.sp) }
-                    )
-                    AssistChip(
-                        onClick = { enviarPerguntaParaEv("Desliga o ar-condicionado") },
-                        label = { Text("❄️ Desligar Ar", fontSize = 12.sp) }
-                    )
-                    AssistChip(
-                        onClick = { enviarPerguntaParaEv("Qual o resumo dos nossos gastos da semana?") },
-                        label = { Text("💰 Gastos", fontSize = 12.sp) }
-                    )
+                    listOf(
+                        "💡 Apagar luzes" to "Desliga a luz",
+                        "🛋️ Luz da Sala" to "Liga a luz da sala",
+                        "❄️ Desligar Ar" to "Desliga o ar-condicionado",
+                        "📅 Agenda de hoje" to "Quais são os compromissos da família hoje?",
+                        "💰 Resumo gastos" to "Qual o resumo dos nossos gastos da semana?"
+                    ).forEach { (rotulo, comando) ->
+                        Surface(
+                            onClick = {
+                                mostrarAtalhosCasa = false
+                                enviarPerguntaParaEv(comando)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFF181B22).copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Text(
+                                text = rotulo,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = mostrarCampoTeclado) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF111318).copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextField(
+                            value = textoDigitado,
+                            onValueChange = { textoDigitado = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = {
+                                Text("Digite para a $nomeAgente...", color = Color.White.copy(alpha = 0.5f))
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            )
+                        )
+                        FilledIconButton(
+                            onClick = {
+                                mostrarCampoTeclado = false
+                                enviarPerguntaParaEv(textoDigitado)
+                            },
+                            enabled = textoDigitado.isNotBlank(),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = corPrincipalAurora,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar")
+                        }
+                    }
+                }
+            }
+
+            // 4. BARRA PÍLULA INFERIOR ESTILO GOOGLE/GEMINI OVERLAY:
+            // [ (Avatar Ev)  Perguntar à Ev...      🎙️ ]   ( 🎧 Live )   ( 🏠 )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(36.dp),
+                    color = Color(0xFF111318),
+                    shadowElevation = 18.dp,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                corPrincipalAurora.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.14f),
+                                Color(0xFF6366F1).copy(alpha = 0.45f)
+                            )
+                        )
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(corPrincipalAurora.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AvatarMuseAnimado(
+                                config = avatarExibido,
+                                estado = estadoAvatar,
+                                tamanho = 36.dp
+                            )
+                        }
+
+                        Text(
+                            text = statusPill,
+                            color = if (gravandoAudio || estadoAvatar == EstadoAnimacaoAvatar.FALANDO) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.70f)
+                            },
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { mostrarCampoTeclado = !mostrarCampoTeclado }
+                        )
+
+                        IconButton(onClick = { tocarBotaoMicrofone() }) {
+                            Icon(
+                                imageVector = if (gravandoAudio) Icons.Default.GraphicEq else Icons.Default.Mic,
+                                contentDescription = "Falar com a Ev",
+                                tint = if (gravandoAudio) Color(0xFF34D399) else Color.White,
+                                modifier = Modifier.size(25.dp)
+                            )
+                        }
+                    }
                 }
 
-                // Entrada rápida por texto (modo silencioso)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Botão Circular 1: LIVE CONVERSATION (Conversa Direta Contínua!)
+                Surface(
+                    onClick = { alternarModoLiveConversation() },
+                    shape = CircleShape,
+                    color = if (modoLiveAtivo) corPrincipalAurora else Color(0xFF181B20),
+                    shadowElevation = 14.dp,
+                    border = BorderStroke(
+                        1.dp,
+                        if (modoLiveAtivo) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier.size(60.dp)
                 ) {
-                    OutlinedTextField(
-                        value = textoDigitado,
-                        onValueChange = { textoDigitado = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ou digite para a Ev...", fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(20.dp)
-                    )
-                    FilledIconButton(
-                        onClick = { enviarPerguntaParaEv(textoDigitado) },
-                        enabled = textoDigitado.isNotBlank() && estadoAvatar != EstadoAnimacaoAvatar.PENSANDO
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar")
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (modoLiveAtivo) Icons.Default.RecordVoiceOver else Icons.Default.AutoAwesome,
+                            contentDescription = "Live Conversation Direta com a Ev",
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
+                }
+
+                // Botão Circular 2: Ações Rápidas da Casa
+                Surface(
+                    onClick = { mostrarAtalhosCasa = !mostrarAtalhosCasa },
+                    shape = CircleShape,
+                    color = if (mostrarAtalhosCasa) Color(0xFF2563EB) else Color(0xFF181B20),
+                    shadowElevation = 14.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.size(60.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Home,
+                            contentDescription = "Ações rápidas da casa",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun OndasVozLive(
+    ativo: Boolean,
+    nivel: Float,
+    cor: Color
+) {
+    val multiplicadores = listOf(0.55f, 1.0f, 0.75f, 0.9f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.height(20.dp)
+    ) {
+        multiplicadores.forEach { mult ->
+            val alturaDp = if (ativo) {
+                (6f + (nivel * 14f * mult)).coerceIn(5f, 20f).dp
+            } else {
+                6.dp
+            }
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .height(alturaDp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(cor)
+            )
+        }
+    }
+}
+
+private fun gerarWavEmMemoria(frames: List<ShortArray>, sampleRate: Int): ByteArray {
+    val totalShorts = frames.sumOf { it.size }
+    val pcmBytesLen = totalShorts * 2
+    val out = ByteArrayOutputStream(44 + pcmBytesLen)
+
+    val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("RIFF".toByteArray(Charsets.US_ASCII))
+        putInt(36 + pcmBytesLen)
+        put("WAVE".toByteArray(Charsets.US_ASCII))
+        put("fmt ".toByteArray(Charsets.US_ASCII))
+        putInt(16)
+        putShort(1)
+        putShort(1)
+        putInt(sampleRate)
+        putInt(sampleRate * 2)
+        putShort(2)
+        putShort(16)
+        put("data".toByteArray(Charsets.US_ASCII))
+        putInt(pcmBytesLen)
+    }
+    out.write(header.array())
+
+    val buf = ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN)
+    for (frame in frames) {
+        val bytesLen = frame.size * 2
+        val bb = if (bytesLen <= buf.capacity()) {
+            buf.clear()
+            buf
+        } else {
+            ByteBuffer.allocate(bytesLen).order(ByteOrder.LITTLE_ENDIAN)
+        }
+        for (s in frame) bb.putShort(s)
+        out.write(bb.array(), 0, bytesLen)
+    }
+    return out.toByteArray()
 }

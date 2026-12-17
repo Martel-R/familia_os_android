@@ -1090,34 +1090,63 @@ object ClienteMuseApi {
     /**
      * Transcreve áudio gravado (.m4a / .wav / .webm) via Faster-Whisper GPU Privado (/api/muse/transcribe).
      */
-    suspend fun transcreverAudioPrivado(
-        arquivoAudio: File,
-        mimeType: String = "audio/mp4"
+    private val ALUCINACOES_WHISPER = listOf(
+        "obrigado por assistir",
+        "obrigada por assistir",
+        "legendas pela comunidade",
+        "amara.org",
+        "inscreva-se no canal",
+        "deixe seu like"
+    )
+
+    suspend fun transcreverBytesAudioPrivado(
+        bytesAudio: ByteArray,
+        nomeArquivo: String = "voz.wav",
+        mimeType: String = "audio/wav"
     ): String? = withContext(Dispatchers.IO) {
-        if (!arquivoAudio.exists() || arquivoAudio.length() < 256L) return@withContext null
-        val bytes = runCatching { arquivoAudio.readBytes() }.getOrNull() ?: return@withContext null
+        if (bytesAudio.size < 256) return@withContext null
         val boundary = "----EvWhisperBoundary${UUID.randomUUID().toString().replace("-", "")}"
 
-        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+        // 1º: Gateway HTTPS direto na RTX 5060 (Faster-Whisper GPU large-v3-turbo em ~400-750ms!)
+        // 2º: Fallback para o serviço AI do Familia OS
+        val endpoints = listOf(
+            "https://ollama.raevan.com.br/v1/audio/transcriptions" to true,
+            "http://192.168.1.116:8092/v1/audio/transcriptions" to true,
+            "$BASE_URL_MUSE/api/muse/transcribe" to false,
+            "$BASE_URL_WEB_PROXY/api/muse/transcribe" to false
+        )
+
+        for ((endpointUrl, ehOpenAiWhisperDireto) in endpoints) {
             var conn: HttpURLConnection? = null
             try {
-                conn = (URL("$base/api/muse/transcribe").openConnection() as HttpURLConnection).apply {
+                conn = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 10000
-                    readTimeout = 25000
+                    connectTimeout = if (endpointUrl.startsWith("http://192.168.")) 900 else 3500
+                    readTimeout = 9000
                     doOutput = true
                     setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "FamiliaLM-Ev-Android/4.1")
+                    setRequestProperty("User-Agent", "FamiliaLM-Ev-Android/4.2")
                 }
                 conn.outputStream.use { out ->
+                    if (ehOpenAiWhisperDireto) {
+                        val campos = mapOf(
+                            "model" to "large-v3-turbo",
+                            "language" to "pt",
+                            "prompt" to "Conversa em português com a assistente Ev."
+                        )
+                        for ((chave, valor) in campos) {
+                            val parte = "--$boundary\r\nContent-Disposition: form-data; name=\"$chave\"\r\n\r\n$valor\r\n"
+                            out.write(parte.toByteArray(Charsets.UTF_8))
+                        }
+                    }
                     val cabecalho = buildString {
                         append("--$boundary\r\n")
-                        append("Content-Disposition: form-data; name=\"file\"; filename=\"${arquivoAudio.name}\"\r\n")
+                        append("Content-Disposition: form-data; name=\"file\"; filename=\"$nomeArquivo\"\r\n")
                         append("Content-Type: $mimeType\r\n\r\n")
                     }
                     out.write(cabecalho.toByteArray(Charsets.UTF_8))
-                    out.write(bytes)
+                    out.write(bytesAudio)
                     out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
                     out.flush()
                 }
@@ -1126,6 +1155,10 @@ object ClienteMuseApi {
                     val respTxt = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val json = JSONObject(respTxt)
                     val texto = json.optString("texto").ifBlank { json.optString("text") }.trim()
+                    val low = texto.lowercase()
+                    if (ALUCINACOES_WHISPER.any { low.contains(it) }) {
+                        return@withContext null
+                    }
                     if (texto.isNotBlank()) return@withContext texto
                 }
             } catch (_: Exception) {
@@ -1134,6 +1167,15 @@ object ClienteMuseApi {
             }
         }
         null
+    }
+
+    suspend fun transcreverAudioPrivado(
+        arquivoAudio: File,
+        mimeType: String = "audio/mp4"
+    ): String? = withContext(Dispatchers.IO) {
+        if (!arquivoAudio.exists() || arquivoAudio.length() < 256L) return@withContext null
+        val bytes = runCatching { arquivoAudio.readBytes() }.getOrNull() ?: return@withContext null
+        transcreverBytesAudioPrivado(bytes, arquivoAudio.name, mimeType)
     }
 
     /**

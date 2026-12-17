@@ -48,6 +48,7 @@ import br.com.raevan.familialm.apresentacao.mural.TelaMuralConquistas
 import br.com.raevan.familialm.apresentacao.muse.MuseViewModel
 import br.com.raevan.familialm.apresentacao.muse.TelaMuseSoberano
 import br.com.raevan.familialm.apresentacao.painel.PainelViewModel
+import br.com.raevan.familialm.apresentacao.vinculos.TelaVinculosContasAdmin
 import br.com.raevan.familialm.apresentacao.painel.TelaMaisModulos
 import br.com.raevan.familialm.apresentacao.painel.TelaPainelPrincipal
 import br.com.raevan.familialm.apresentacao.rotinas.RotinasViewModel
@@ -141,7 +142,11 @@ fun EstruturaNavegacaoPrincipal() {
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
-            if (!tecladoVisivel && rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
+            if (!tecladoVisivel &&
+                rotaAtual != DestinoNavegacao.Login.rota &&
+                rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota &&
+                rotaAtual != DestinoNavegacao.OnboardingVinculosAdmin.rota
+            ) {
                 Column {
                     HorizontalDivider(thickness = 1.dp, color = BordaClara)
                     NavigationBar(
@@ -200,7 +205,15 @@ fun EstruturaNavegacaoPrincipal() {
             composable(DestinoNavegacao.DesbloqueioBiometrico.rota) {
                 TelaDesbloqueioBiometrico(
                     aoDesbloquearComSucesso = {
-                        controladorNavegacao.navigate(DestinoNavegacao.Painel.rota) {
+                        val mostrarVinculos = runCatching {
+                            GerenciadorSessao.obterInstancia().deveExibirOnboardingVinculosAdmin()
+                        }.getOrDefault(false)
+                        val destino = if (mostrarVinculos) {
+                            DestinoNavegacao.OnboardingVinculosAdmin.rota
+                        } else {
+                            DestinoNavegacao.Painel.rota
+                        }
+                        controladorNavegacao.navigate(destino) {
                             popUpTo(DestinoNavegacao.DesbloqueioBiometrico.rota) { inclusive = true }
                         }
                     },
@@ -216,10 +229,46 @@ fun EstruturaNavegacaoPrincipal() {
                 TelaLogin(
                     viewModel = loginViewModel,
                     aoLoginSucesso = {
-                        controladorNavegacao.navigate(DestinoNavegacao.Painel.rota) {
+                        val mostrarVinculos = runCatching {
+                            GerenciadorSessao.obterInstancia().deveExibirOnboardingVinculosAdmin()
+                        }.getOrDefault(false)
+                        val destino = if (mostrarVinculos) {
+                            DestinoNavegacao.OnboardingVinculosAdmin.rota
+                        } else {
+                            DestinoNavegacao.Painel.rota
+                        }
+                        controladorNavegacao.navigate(destino) {
                             popUpTo(DestinoNavegacao.Login.rota) { inclusive = true }
                         }
                     }
+                )
+            }
+
+            composable(DestinoNavegacao.OnboardingVinculosAdmin.rota) {
+                TelaVinculosContasAdmin(
+                    modoPrimeiroAcesso = true,
+                    aoConcluirOuVoltar = {
+                        controladorNavegacao.navigate(DestinoNavegacao.Painel.rota) {
+                            popUpTo(DestinoNavegacao.OnboardingVinculosAdmin.rota) { inclusive = true }
+                        }
+                    },
+                    aoAbrirAutomacao = {
+                        GerenciadorSessao.obterInstancia().marcarOnboardingVinculosConcluido()
+                        controladorNavegacao.navigate(DestinoNavegacao.Automacao.rota)
+                    },
+                    aoAbrirCofre = {
+                        GerenciadorSessao.obterInstancia().marcarOnboardingVinculosConcluido()
+                        navegarAbaPrincipal(DestinoNavegacao.Cofre.rota)
+                    }
+                )
+            }
+
+            composable(DestinoNavegacao.VinculosContas.rota) {
+                TelaVinculosContasAdmin(
+                    modoPrimeiroAcesso = false,
+                    aoConcluirOuVoltar = { controladorNavegacao.popBackStack() },
+                    aoAbrirAutomacao = { controladorNavegacao.navigate(DestinoNavegacao.Automacao.rota) },
+                    aoAbrirCofre = { navegarAbaPrincipal(DestinoNavegacao.Cofre.rota) }
                 )
             }
 
@@ -265,6 +314,7 @@ fun EstruturaNavegacaoPrincipal() {
             composable(DestinoNavegacao.MaisModulos.rota) {
                 TelaMaisModulos(
                     aoNavegarParaMuse = { navegarAbaPrincipal(DestinoNavegacao.Muse.rota) },
+                    aoNavegarParaVinculos = { controladorNavegacao.navigate(DestinoNavegacao.VinculosContas.rota) },
                     aoNavegarParaSaude = { controladorNavegacao.navigate(DestinoNavegacao.Saude.rota) },
                     aoNavegarParaUsuarios = { controladorNavegacao.navigate(DestinoNavegacao.Usuarios.rota) },
                     aoNavegarParaEventos = { controladorNavegacao.navigate(DestinoNavegacao.Eventos.rota) },
@@ -321,6 +371,7 @@ fun EstruturaNavegacaoPrincipal() {
         if (!tecladoVisivel &&
             rotaAtual != DestinoNavegacao.Login.rota &&
             rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota &&
+            rotaAtual != DestinoNavegacao.OnboardingVinculosAdmin.rota &&
             rotaAtual != DestinoNavegacao.Muse.rota
         ) {
             BotaoChatFlutuanteIa(

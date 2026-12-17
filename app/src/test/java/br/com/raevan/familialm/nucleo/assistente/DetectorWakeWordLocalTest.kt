@@ -19,6 +19,9 @@ class DetectorWakeWordLocalTest {
         assertTrue(DetectorWakeWordLocal.analisar("Ok Eve").detectado)
         assertTrue(DetectorWakeWordLocal.analisar("Olá Evi").detectado)
         assertTrue(DetectorWakeWordLocal.analisar("Fala Eva").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Ok é ver.").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Oi, é ver.").detectado)
+        assertTrue(DetectorWakeWordLocal.analisar("Ok, Ev!").detectado)
     }
 
     @Test
@@ -34,6 +37,10 @@ class DetectorWakeWordLocalTest {
         val r3 = DetectorWakeWordLocal.analisar("Ok Ev qual o resumo dos nossos gastos?")
         assertTrue(r3.detectado)
         assertEquals("qual o resumo dos nossos gastos", r3.comandoDireto)
+
+        val r4 = DetectorWakeWordLocal.analisar("OK EV. Apaga a luz da sala.")
+        assertTrue(r4.detectado)
+        assertEquals("Apaga a luz da sala", r4.comandoDireto)
     }
 
     @Test

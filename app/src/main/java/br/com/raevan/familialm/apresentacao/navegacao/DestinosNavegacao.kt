@@ -25,6 +25,8 @@ sealed class DestinoNavegacao(
     object Compras : DestinoNavegacao("compras", "Compras", Icons.AutoMirrored.Filled.ReceiptLong)
     object Contatos : DestinoNavegacao("contatos", "Contatos", Icons.Default.Call)
     object Usuarios : DestinoNavegacao("usuarios", "Membros", Icons.Default.People)
+    object VinculosContas : DestinoNavegacao("vinculos_contas", "Vínculos", Icons.Default.Link)
+    object OnboardingVinculosAdmin : DestinoNavegacao("onboarding_vinculos_admin", "Vincular Contas", Icons.Default.Link)
     object MaisModulos : DestinoNavegacao("mais_modulos", "Mais", Icons.Default.Widgets)
 
     companion object {

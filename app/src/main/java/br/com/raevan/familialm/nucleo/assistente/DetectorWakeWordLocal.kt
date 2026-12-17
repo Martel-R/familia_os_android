@@ -31,20 +31,29 @@ object DetectorWakeWordLocal {
         "acorda"
     )
 
-    // Variações fonéticas comuns geradas pelo motor STT PT-BR (Google / Samsung) ao pronunciar "Ev"
+    // Variações fonéticas reais geradas pelo Whisper PT-BR e STT Android ao pronunciar "Ev"
     private val VARIACOES_FONETICAS_EV = listOf(
         "ev",
         "eve",
         "evi",
         "evy",
         "eva",
+        "evelyn",
         "e v",
         "eh v",
+        "e ver",
+        "e ve",
+        "e vi",
+        "eh ver",
+        "eh ve",
+        "eh vi",
         "hevi",
+        "heve",
         "heavy",
         "hebi",
         "heb",
         "ever",
+        "ervi",
         "ivy",
         "ivi"
     )
@@ -52,10 +61,12 @@ object DetectorWakeWordLocal {
     private val REGEX_GATILHOS: List<Pair<String, Regex>> by lazy {
         val lista = mutableListOf<Pair<String, Regex>>()
         for (pref in PREFIXOS_SAUDACAO) {
+            val prefFlex = pref.split(" ").joinToString("[,.;:!?\\-\\s]+") { Regex.escape(it) }
             for (nome in VARIACOES_FONETICAS_EV) {
                 val rotulo = "$pref $nome"
+                val nomeFlex = nome.split(" ").joinToString("[,.;:!?\\-\\s]+") { Regex.escape(it) }
                 val padrao = Regex(
-                    "^\\s*(?:.*?\\b)?${Regex.escape(pref)}\\s+${Regex.escape(nome)}\\b[,.:;!?\\-\\s]*(.*)$",
+                    "^\\s*(?:.*?\\b)?$prefFlex[,.;:!?\\-\\s]+$nomeFlex\\b[,.:;!?\\-\\s]*(.*)$",
                     RegexOption.IGNORE_CASE
                 )
                 lista.add(rotulo to padrao)

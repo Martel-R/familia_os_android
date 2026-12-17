@@ -93,6 +93,33 @@ class GerenciadorSessao private constructor(context: Context) : SessionManager {
         return prefs.getString(KEY_USUARIO_PERFIL, "pai_admin")?.ifBlank { "pai_admin" } ?: "pai_admin"
     }
 
+    fun ehAdminFamilia(): Boolean {
+        val p = obterUsuarioPerfilAtivo().lowercase()
+        return p == "pai_admin" || p.contains("admin")
+    }
+
+    private fun chaveOnboardingVinculos(): String {
+        val fam = obterFamiliaIdAtiva().ifBlank { DEFAULT_FAMILIA_ID }
+        val uid = obterUsuarioIdAtivo().ifBlank { obterUltimoEmail().ifBlank { "admin" } }
+        return "${KEY_ONBOARDING_VINCULOS_PREFIX}${fam}_$uid"
+    }
+
+    fun deveExibirOnboardingVinculosAdmin(): Boolean {
+        return ehAdminFamilia() && !prefs.getBoolean(chaveOnboardingVinculos(), false)
+    }
+
+    fun marcarOnboardingVinculosConcluido() {
+        prefs.edit().putBoolean(chaveOnboardingVinculos(), true).apply()
+    }
+
+    fun salvarUrlCalendarioIcs(url: String) {
+        prefs.edit().putString(KEY_CALENDARIO_ICS_URL, url.trim()).apply()
+    }
+
+    fun obterUrlCalendarioIcs(): String {
+        return prefs.getString(KEY_CALENDARIO_ICS_URL, "") ?: ""
+    }
+
     companion object {
         const val DEFAULT_FAMILIA_ID = "00000000-0000-0000-0000-000000000001"
         private const val PREFS_NAME = "familia_os_sessao_prefs"
@@ -105,6 +132,8 @@ class GerenciadorSessao private constructor(context: Context) : SessionManager {
         private const val KEY_USUARIO_ID = "usuario_id_ativo"
         private const val KEY_USUARIO_NOME = "usuario_nome_ativo"
         private const val KEY_USUARIO_PERFIL = "usuario_perfil_ativo"
+        private const val KEY_ONBOARDING_VINCULOS_PREFIX = "onboarding_vinculos_admin_"
+        private const val KEY_CALENDARIO_ICS_URL = "calendario_externo_ics_url"
 
         @Volatile
         private var INSTANCIA: GerenciadorSessao? = null

@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.familialm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "4.2.1-voz-fofinha"
+        versionCode = 19
+        versionName = "4.3.0-live-vinculos"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
