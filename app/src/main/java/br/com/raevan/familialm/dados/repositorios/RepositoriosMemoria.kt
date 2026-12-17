@@ -51,15 +51,17 @@ class RepositorioUsuariosMemoria : RepositorioUsuarios {
 }
 
 class RepositorioFinancasMemoria : RepositorioFinancas {
+    private val mesAtualPrefix = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem")).toString()
+
     private val estadoTransacoes = MutableStateFlow(
         listOf(
-            TransacaoFinanceira("tx-01", "usr-pai-01", "cat-01", "Trabalho", TipoTransacao.RECEITA, "Salário Mensal - Lucas", 14500.00, "2026-11-05", "2026-11-05", StatusPagamento.PAGO, null),
-            TransacaoFinanceira("tx-02", "usr-mae-02", "cat-01", "Consultoria", TipoTransacao.RECEITA, "Honorários Consultoria - Renata", 6200.00, "2026-11-10", null, StatusPagamento.PENDENTE, null),
-            TransacaoFinanceira("tx-03", null, "cat-02", "Habitação", TipoTransacao.DESPESA_FIXA, "Financiamento Imobiliário", 3850.00, "2026-11-12", null, StatusPagamento.PENDENTE, "Débito em conta"),
-            TransacaoFinanceira("tx-04", null, "cat-03", "Educação", TipoTransacao.DESPESA_FIXA, "Escola das Crianças (Theo e Maya)", 2900.00, "2026-11-10", "2026-11-08", StatusPagamento.PAGO, null),
-            TransacaoFinanceira("tx-05", null, "cat-04", "Assinaturas", TipoTransacao.ASSINATURA, "Netflix + Spotify Familiar + iCloud", 139.90, "2026-11-15", null, StatusPagamento.PENDENTE, null),
-            TransacaoFinanceira("tx-06", null, "cat-05", "Serviços", TipoTransacao.DESPESA_FIXA, "Energia Elétrica (Equatorial)", 465.30, "2026-11-09", null, StatusPagamento.PENDENTE, "Vence amanhã"),
-            TransacaoFinanceira("tx-07", null, "cat-05", "Serviços", TipoTransacao.DESPESA_FIXA, "Internet Fibra 1Gb", 169.90, "2026-11-07", "2026-11-06", StatusPagamento.PAGO, null)
+            TransacaoFinanceira("tx-01", "usr-pai-01", "cat-01", "Trabalho", TipoTransacao.RECEITA, "Salário Mensal - Lucas", 14500.00, "$mesAtualPrefix-05", "$mesAtualPrefix-05", StatusPagamento.PAGO, null),
+            TransacaoFinanceira("tx-02", "usr-mae-02", "cat-01", "Consultoria", TipoTransacao.RECEITA, "Honorários Consultoria - Renata", 6200.00, "$mesAtualPrefix-10", null, StatusPagamento.PENDENTE, null),
+            TransacaoFinanceira("tx-03", null, "cat-02", "Habitação", TipoTransacao.DESPESA_FIXA, "Financiamento Imobiliário", 3850.00, "$mesAtualPrefix-12", null, StatusPagamento.PENDENTE, "Débito em conta"),
+            TransacaoFinanceira("tx-04", null, "cat-03", "Educação", TipoTransacao.DESPESA_FIXA, "Escola das Crianças (Theo e Maya)", 2900.00, "$mesAtualPrefix-10", "$mesAtualPrefix-08", StatusPagamento.PAGO, null),
+            TransacaoFinanceira("tx-05", null, "cat-04", "Assinaturas", TipoTransacao.ASSINATURA, "Netflix + Spotify Familiar + iCloud", 139.90, "$mesAtualPrefix-15", null, StatusPagamento.PENDENTE, null),
+            TransacaoFinanceira("tx-06", null, "cat-05", "Serviços", TipoTransacao.DESPESA_FIXA, "Energia Elétrica (Equatorial)", 465.30, "$mesAtualPrefix-09", null, StatusPagamento.PENDENTE, "Vence amanhã"),
+            TransacaoFinanceira("tx-07", null, "cat-05", "Serviços", TipoTransacao.DESPESA_FIXA, "Internet Fibra 1Gb", 169.90, "$mesAtualPrefix-07", "$mesAtualPrefix-06", StatusPagamento.PAGO, null)
         )
     )
 
@@ -71,7 +73,9 @@ class RepositorioFinancasMemoria : RepositorioFinancas {
         )
     )
 
-    override fun obterResumoFinanceiro(): Flow<ResumoFinanceiro> = estadoTransacoes.map { transacoes ->
+    override fun obterResumoFinanceiro(): Flow<ResumoFinanceiro> = estadoTransacoes.map { todas ->
+        val mesAtual = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem")).toString()
+        val transacoes = todas.filter { it.dataVencimento.startsWith(mesAtual) }
         val totalReceitas = transacoes.filter { it.tipo == TipoTransacao.RECEITA }.sumOf { it.valor }
         val despesasPagas = transacoes.filter { it.tipo != TipoTransacao.RECEITA && it.status == StatusPagamento.PAGO }.sumOf { it.valor }
         val despesasPendentes = transacoes.filter { it.tipo != TipoTransacao.RECEITA && it.status != StatusPagamento.PAGO }.sumOf { it.valor }
@@ -87,7 +91,10 @@ class RepositorioFinancasMemoria : RepositorioFinancas {
         )
     }
 
-    override fun listarTransacoes(): Flow<List<TransacaoFinanceira>> = estadoTransacoes.asStateFlow()
+    override fun listarTransacoes(): Flow<List<TransacaoFinanceira>> = estadoTransacoes.map { todas ->
+        val mesAtual = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem")).toString()
+        todas.filter { it.dataVencimento.startsWith(mesAtual) }
+    }
 
     override fun listarCofrinhos(): Flow<List<Cofrinho>> = estadoCofrinhos.asStateFlow()
 

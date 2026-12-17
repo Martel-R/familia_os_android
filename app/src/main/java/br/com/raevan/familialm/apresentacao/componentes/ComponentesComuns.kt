@@ -359,14 +359,26 @@ fun DialogoEspacoFamiliaMultiTenant(
     )
 }
 
+fun rotuloMesAtualPtBr(curto: Boolean = false): String {
+    val ym = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem"))
+    val nomes = listOf(
+        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+    )
+    val nome = nomes.getOrElse(ym.monthValue - 1) { ym.monthValue.toString() }
+    return if (curto) "${nome.take(3)}/${ym.year}" else "$nome de ${ym.year}"
+}
+
 @Composable
 fun CartaoResumoFinanceiro(
     saldoLivre: Double,
     receitas: Double,
     despesasPendentes: Double,
     modifier: Modifier = Modifier,
+    despesasPagas: Double? = null,
     aoClicarVerDetalhes: () -> Unit = {}
 ) {
+    val mesCurto = remember { rotuloMesAtualPtBr(curto = true) }
     Surface(
         onClick = aoClicarVerDetalhes,
         modifier = modifier.fillMaxWidth(),
@@ -389,7 +401,7 @@ fun CartaoResumoFinanceiro(
                     color = AzulPrimarioClaro.copy(alpha = 0.65f)
                 ) {
                     Text(
-                        text = "💰 Saldo Livre da Família",
+                        text = "💰 Saldo do Mês • $mesCurto",
                         color = AzulPrimario,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -458,13 +470,47 @@ fun CartaoResumoFinanceiro(
                     }
                 }
 
+                if (despesasPagas != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFEFF6FF),
+                        border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Pagas no Mês",
+                                    tint = AzulPrimario,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Pagas",
+                                    color = AzulPrimario,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = formatarMoeda(despesasPagas),
+                                color = TextoPrimarioClaro,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0xFFFFF1F2),
                     border = BorderStroke(1.dp, Color(0xFFFECDD3)),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
@@ -484,7 +530,7 @@ fun CartaoResumoFinanceiro(
                         Text(
                             text = formatarMoeda(despesasPendentes),
                             color = TextoPrimarioClaro,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }

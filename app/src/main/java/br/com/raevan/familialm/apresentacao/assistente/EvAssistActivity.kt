@@ -955,7 +955,7 @@ private fun OverlayExternoLiveEv(
                         "🛋️ Luz da Sala" to "Liga a luz da sala",
                         "❄️ Desligar Ar" to "Desliga o ar-condicionado",
                         "📅 Agenda de hoje" to "Quais são os compromissos da família hoje?",
-                        "💰 Resumo gastos" to "Qual o resumo dos nossos gastos da semana?"
+                        "💰 Resumo gastos" to "Qual o resumo financeiro deste mês?"
                     ).forEach { (rotulo, comando) ->
                         Surface(
                             onClick = {

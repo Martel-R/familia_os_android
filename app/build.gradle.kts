@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.familialm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "4.3.2-ev-soberana"
+        versionCode = 22
+        versionName = "4.3.3-financas-mes-atual"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

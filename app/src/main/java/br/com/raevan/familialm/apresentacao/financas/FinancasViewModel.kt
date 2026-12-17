@@ -52,6 +52,7 @@ class FinancasViewModel : ViewModel() {
     fun alternarStatusPagamento(transacaoId: String) {
         viewModelScope.launch {
             repositorioFinancas.alternarStatusPagamento(transacaoId)
+            observarDados()
         }
     }
 
@@ -71,12 +72,14 @@ class FinancasViewModel : ViewModel() {
                 status = StatusPagamento.PENDENTE
             )
             repositorioFinancas.adicionarTransacao(novaTx)
+            observarDados()
         }
     }
 
     fun depositarNoCofrinho(cofrinhoId: String, valor: Double) {
         viewModelScope.launch {
             repositorioFinancas.depositarCofrinho(cofrinhoId, valor)
+            observarDados()
         }
     }
 }

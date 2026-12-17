@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import br.com.raevan.familialm.apresentacao.componentes.CartaoResumoFinanceiro
 import br.com.raevan.familialm.apresentacao.componentes.DistintivoStatusPagamento
 import br.com.raevan.familialm.apresentacao.componentes.formatarMoeda
+import br.com.raevan.familialm.apresentacao.componentes.rotuloMesAtualPtBr
 import br.com.raevan.familialm.dominio.modelos.*
 import br.com.raevan.familialm.nucleo.tema.*
 
@@ -30,6 +31,7 @@ fun TelaFinancas(
     val estado by viewModel.estado.collectAsState()
     var exibirDialogoNovaTransacao by remember { mutableStateOf(false) }
     var cofrinhoParaAporte by remember { mutableStateOf<Cofrinho?>(null) }
+    val rotuloMes = remember { rotuloMesAtualPtBr(curto = false) }
 
     Scaffold(
         topBar = {
@@ -38,13 +40,13 @@ fun TelaFinancas(
                     title = {
                         Column {
                             Text(
-                                text = "Finanças da Família",
+                                text = "Finanças • $rotuloMes",
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 20.sp,
+                                fontSize = 19.sp,
                                 color = TextoPrimarioClaro
                             )
                             Text(
-                                text = "Contas, assinaturas e metas em dia",
+                                text = "Entradas, contas pagas e pendentes do mês atual",
                                 fontSize = 12.sp,
                                 color = TextoSecundarioClaro
                             )
@@ -77,7 +79,8 @@ fun TelaFinancas(
                 CartaoResumoFinanceiro(
                     saldoLivre = estado.resumo.saldoLivreAlocacao,
                     receitas = estado.resumo.totalReceitas,
-                    despesasPendentes = estado.resumo.totalDespesasPendentes
+                    despesasPendentes = estado.resumo.totalDespesasPendentes,
+                    despesasPagas = estado.resumo.totalDespesasPagas
                 )
             }
 
@@ -107,24 +110,46 @@ fun TelaFinancas(
             }
 
             when (estado.abaSelecionada) {
-                0 -> { // Contas Fixas & Despesas Gerais
+                0 -> { // Contas & Receitas do Mês Atual
                     val contas = estado.transacoes.filter { it.tipo != TipoTransacao.ASSINATURA }
-                    items(contas.size) { indice ->
-                        val tx = contas[indice]
-                        ItemCardTransacao(
-                            transacao = tx,
-                            aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
-                        )
+                    if (contas.isEmpty() && !estado.carregando) {
+                        item {
+                            Text(
+                                text = "Nenhum lançamento registrado para $rotuloMes ainda. Toque no '+' para adicionar.",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    } else {
+                        items(contas.size) { indice ->
+                            val tx = contas[indice]
+                            ItemCardTransacao(
+                                transacao = tx,
+                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
+                            )
+                        }
                     }
                 }
-                1 -> { // Assinaturas Recorrentes
+                1 -> { // Assinaturas do Mês Atual
                     val assinaturas = estado.transacoes.filter { it.tipo == TipoTransacao.ASSINATURA }
-                    items(assinaturas.size) { indice ->
-                        val tx = assinaturas[indice]
-                        ItemCardTransacao(
-                            transacao = tx,
-                            aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
-                        )
+                    if (assinaturas.isEmpty() && !estado.carregando) {
+                        item {
+                            Text(
+                                text = "Nenhuma assinatura lançada para $rotuloMes.",
+                                fontSize = 13.sp,
+                                color = TextoSecundarioClaro,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    } else {
+                        items(assinaturas.size) { indice ->
+                            val tx = assinaturas[indice]
+                            ItemCardTransacao(
+                                transacao = tx,
+                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
+                            )
+                        }
                     }
                 }
                 2 -> { // Cofrinhos / Metas Conjuntas
@@ -329,21 +354,41 @@ fun DialogoNovaTransacao(
     aoFechar: () -> Unit,
     aoSalvar: (descricao: String, valor: Double, tipo: TipoTransacao, vencimento: String) -> Unit
 ) {
+    val hojeIso = remember {
+        java.time.LocalDate.now(java.time.ZoneId.of("America/Belem")).toString()
+    }
     var descricao by remember { mutableStateOf("") }
     var valorTexto by remember { mutableStateOf("") }
-    var vencimento by remember { mutableStateOf("2026-11-20") }
-    var tipo by remember { mutableStateOf(TipoTransacao.DESPESA_FIXA) }
+    var vencimento by remember { mutableStateOf(hojeIso) }
+    var tipo by remember { mutableStateOf(TipoTransacao.DESPESA_VARIAVEL) }
 
     AlertDialog(
         onDismissRequest = { aoFechar() },
-        title = { Text("Novo Lançamento", fontWeight = FontWeight.Bold) },
+        title = { Text("Novo Lançamento do Mês", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        TipoTransacao.DESPESA_VARIAVEL to "Despesa",
+                        TipoTransacao.RECEITA to "Receita",
+                        TipoTransacao.ASSINATURA to "Assinatura"
+                    ).forEach { (opTipo, rotuloOp) ->
+                        FilterChip(
+                            selected = tipo == opTipo,
+                            onClick = { tipo = opTipo },
+                            label = { Text(rotuloOp, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = descricao,
                     onValueChange = { descricao = it },
                     label = { Text("Descrição da Conta / Receita") },
-                    placeholder = { Text("Ex: Conta de Gás") },
+                    placeholder = { Text("Ex: Conta de Energia") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
