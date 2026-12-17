@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -1076,5 +1077,120 @@ object ClienteMuseApi {
             ultimoHash = GENESIS_HASH,
             mensagem = "Hash-Chain SHA-256 pronta (bloco Gênesis ativo)"
         ) to emptyList()
+    }
+
+    /**
+     * Transcreve áudio gravado (.m4a / .wav / .webm) via Faster-Whisper GPU Privado (/api/muse/transcribe).
+     */
+    suspend fun transcreverAudioPrivado(
+        arquivoAudio: File,
+        mimeType: String = "audio/mp4"
+    ): String? = withContext(Dispatchers.IO) {
+        if (!arquivoAudio.exists() || arquivoAudio.length() < 256L) return@withContext null
+        val bytes = runCatching { arquivoAudio.readBytes() }.getOrNull() ?: return@withContext null
+        val boundary = "----EvWhisperBoundary${UUID.randomUUID().toString().replace("-", "")}"
+
+        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL("$base/api/muse/transcribe").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "FamiliaLM-Ev-Android/4.1")
+                }
+                conn.outputStream.use { out ->
+                    val cabecalho = buildString {
+                        append("--$boundary\r\n")
+                        append("Content-Disposition: form-data; name=\"file\"; filename=\"${arquivoAudio.name}\"\r\n")
+                        append("Content-Type: $mimeType\r\n\r\n")
+                    }
+                    out.write(cabecalho.toByteArray(Charsets.UTF_8))
+                    out.write(bytes)
+                    out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val respTxt = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = JSONObject(respTxt)
+                    val texto = json.optString("texto").ifBlank { json.optString("text") }.trim()
+                    if (texto.isNotBlank()) return@withContext texto
+                }
+            } catch (_: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        null
+    }
+
+    /**
+     * Lista dispositivos reais do Home Assistant vinculados ao Enclave da família.
+     */
+    suspend fun listarDispositivosCasa(familiaId: String): List<DispositivoAutomacao> = withContext(Dispatchers.IO) {
+        val qs = "familia_id=${encodeParam(familiaId)}"
+        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+            val resp = requisicaoHttp("$base/api/muse/home/devices?$qs", metodo = "GET")
+            if (resp != null && resp.first in 200..299 && resp.second.isNotBlank()) {
+                try {
+                    val json = JSONObject(resp.second)
+                    val arr = json.optJSONArray("dispositivos") ?: continue
+                    val lista = mutableListOf<DispositivoAutomacao>()
+                    for (i in 0 until arr.length()) {
+                        val d = arr.optJSONObject(i) ?: continue
+                        val tipoRaw = d.optString("tipo", "luz")
+                        if (tipoRaw == "cena") continue
+                        val tipoEnum = when (tipoRaw) {
+                            "climatizacao" -> TipoDispositivo.CLIMATIZACAO
+                            "portao" -> TipoDispositivo.PORTAO
+                            "camera" -> TipoDispositivo.CAMERA
+                            "sensor" -> TipoDispositivo.SENSOR
+                            else -> TipoDispositivo.LUZ
+                        }
+                        lista.add(
+                            DispositivoAutomacao(
+                                id = d.optString("entity_id").ifBlank { d.optString("id") },
+                                nome = d.optString("nome", "Dispositivo"),
+                                comodo = d.optString("comodo", "Casa"),
+                                tipo = tipoEnum,
+                                estaLigado = d.optBoolean("esta_ligado", false),
+                                valorStatus = d.optString("valor_status", "Pronto")
+                            )
+                        )
+                    }
+                    if (lista.isNotEmpty()) return@withContext lista
+                } catch (_: Exception) {}
+            }
+        }
+        emptyList()
+    }
+
+    /**
+     * Aciona um dispositivo real do Home Assistant (turn_on, turn_off, toggle, open_cover, close_cover).
+     */
+    suspend fun controlarDispositivoCasa(
+        familiaId: String,
+        alvo: String,
+        acao: String = "toggle"
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("familia_id", familiaId)
+            put("alvo", alvo)
+            put("acao", acao)
+        }
+        for (base in listOf(BASE_URL_MUSE, BASE_URL_WEB_PROXY)) {
+            val resp = requisicaoHttp("$base/api/muse/home/control", metodo = "POST", corpoJson = body.toString())
+            if (resp != null && resp.first in 200..299 && resp.second.isNotBlank()) {
+                val json = runCatching { JSONObject(resp.second) }.getOrNull()
+                val ok = json?.optBoolean("sucesso", false) ?: false
+                val msg = json?.optString("mensagem").orEmpty()
+                return@withContext ok to msg
+            }
+        }
+        false to "Não foi possível comunicar com o Home Assistant."
     }
 }

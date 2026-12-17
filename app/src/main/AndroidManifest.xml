@@ -15,9 +15,25 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <uses-feature
         android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <application
@@ -71,6 +87,104 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Widget da Ev • Assistente por Voz para Tela Inicial -->
+        <receiver
+            android:name=".nucleo.widgets.WidgetEvAssistenteProvider"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/widget_ev_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ev_assistente_info" />
+        </receiver>
+
+        <!-- Receptor de Carregador e Bluetooth para auto-ativação inteligente do "Oi Ev" -->
+        <receiver
+            android:name=".nucleo.assistente.ReceptorContextoEnergiaEv"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Serviço Oficial de Assistente Digital Padrão do Android (Botão Power / Gesto / Bluetooth) -->
+        <service
+            android:name=".nucleo.assistente.EvVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/ev_assistente_nome"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/ev_voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".nucleo.assistente.EvVoiceInteractionSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".nucleo.assistente.EvRecognitionService"
+            android:exported="true"
+            android:label="@string/ev_assistente_nome">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/ev_recognition_service" />
+        </service>
+
+        <!-- Serviço Mãos-Livres ("Oi Ev" / "Ei Ev") em 1º Plano -->
+        <service
+            android:name=".nucleo.assistente.ServicoWakeWordEv"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Bloco na Barra Rápida do Android ("✨ Ev IA") -->
+        <service
+            android:name=".nucleo.assistente.EvQuickSettingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_ev_mic_tile"
+            android:label="@string/ev_tile_nome"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Overlay Flutuante Transparente da Ev (estilo Gemini / Bixby sobre qualquer app) -->
+        <activity
+            android:name=".apresentacao.assistente.EvAssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/ev_assistente_nome"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FamiliaLM.AssistenteOverlay"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <action android:name="android.intent.action.SEARCH_LONG_PRESS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -82,6 +196,9 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 

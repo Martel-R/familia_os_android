@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="falar_ev_casa"
+        android:enabled="true"
+        android:icon="@drawable/ic_ev_mic_tile"
+        android:shortcutShortLabel="@string/atalho_ev_casa_curto"
+        android:shortcutLongLabel="@string/atalho_ev_casa_longo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="br.com.raevan.familialm"
+            android:targetClass="br.com.raevan.familialm.apresentacao.assistente.EvAssistActivity">
+            <extra android:name="EXTRA_ESCOPO_INICIAL" android:value="familia" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="falar_ev_pessoal"
+        android:enabled="true"
+        android:icon="@drawable/ic_ev_mic_tile"
+        android:shortcutShortLabel="@string/atalho_ev_pessoal_curto"
+        android:shortcutLongLabel="@string/atalho_ev_pessoal_longo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="br.com.raevan.familialm"
+            android:targetClass="br.com.raevan.familialm.apresentacao.assistente.EvAssistActivity">
+            <extra android:name="EXTRA_ESCOPO_INICIAL" android:value="pessoal" />
+        </intent>
+    </shortcut>
+</shortcuts>

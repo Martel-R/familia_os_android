@@ -5,4 +5,12 @@
     <string name="widget_humor_nome">Check-in de Humor</string>
     <string name="widget_humor_descricao">Registre seu humor diário rapidamente na tela inicial</string>
     <string name="como_esta_hoje">Como você está se sentindo hoje?</string>
+    <string name="ev_assistente_nome">Ev • Assistente Soberana</string>
+    <string name="ev_tile_nome">Ev IA</string>
+    <string name="widget_ev_nome">Ev • Assistente por Voz</string>
+    <string name="widget_ev_descricao">Acione a Ev por voz (Casa ou Pessoal Criptografado) em 1 toque</string>
+    <string name="atalho_ev_casa_curto">Falar c/ Ev</string>
+    <string name="atalho_ev_casa_longo">Falar com a Ev (Casa)</string>
+    <string name="atalho_ev_pessoal_curto">Ev Pessoal</string>
+    <string name="atalho_ev_pessoal_longo">Falar com a Ev (Pessoal 🔒)</string>
 </resources>

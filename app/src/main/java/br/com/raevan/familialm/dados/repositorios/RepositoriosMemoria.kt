@@ -1,13 +1,18 @@
 package br.com.raevan.familialm.dados.repositorios
 
+import br.com.raevan.familialm.dados.remoto.ClienteMuseApi
+import br.com.raevan.familialm.dados.sessao.GerenciadorSessao
 import br.com.raevan.familialm.dominio.modelos.*
 import br.com.raevan.familialm.dominio.repositorios.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -524,33 +529,81 @@ class RepositorioMuralMemoria : RepositorioMural {
 }
 
 class RepositorioAutomacaoMemoria : RepositorioAutomacao {
+    private val escopoIo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val estadoDispositivos = MutableStateFlow(
         listOf(
-            DispositivoAutomacao("aut-01", "Luz Principal da Sala", "Sala de Estar", TipoDispositivo.LUZ, true, "100% Brilho"),
-            DispositivoAutomacao("aut-02", "Lustre da Mesa de Jantar", "Sala de Jantar", TipoDispositivo.LUZ, false, "Desligado"),
-            DispositivoAutomacao("aut-03", "Ar-Condicionado Sala", "Sala de Estar", TipoDispositivo.CLIMATIZACAO, true, "23°C Refrigeração"),
-            DispositivoAutomacao("aut-04", "Ar-Condicionado Quarto Theo", "Quarto Crianças", TipoDispositivo.CLIMATIZACAO, false, "24°C Desligado"),
-            DispositivoAutomacao("aut-05", "Portão Eletrônico Principal", "Garagem", TipoDispositivo.PORTAO, false, "Fechado & Travado"),
-            DispositivoAutomacao("aut-06", "Sensor de Presença Quintal", "Área Externa", TipoDispositivo.SENSOR, true, "Sem movimento detectado")
+            DispositivoAutomacao("switch.luz_da_sala_switch_1", "Luz da Sala", "Sala de Estar", TipoDispositivo.LUZ, false, "Sincronizando..."),
+            DispositivoAutomacao("switch.luz_do_quarto_switch_1", "Luz do Quarto", "Quarto", TipoDispositivo.LUZ, false, "Sincronizando..."),
+            DispositivoAutomacao("switch.luz_da_cozinha_switch_1", "Luz da Cozinha", "Cozinha", TipoDispositivo.LUZ, false, "Sincronizando..."),
+            DispositivoAutomacao("switch.wifi_single_gang_switch_2_interruptor_1", "Luz da Lateral", "Área Lateral", TipoDispositivo.LUZ, false, "Sincronizando..."),
+            DispositivoAutomacao("climate.ar_condicionado", "Ar-Condicionado", "Climatização", TipoDispositivo.CLIMATIZACAO, false, "Sincronizando..."),
+            DispositivoAutomacao("cover.portao_da_garagem_door_1", "Portão da Garagem", "Garagem", TipoDispositivo.PORTAO, false, "Fechado")
         )
     )
 
     private val estadoCameras = MutableStateFlow(
         listOf(
-            CameraFrigate("cam-01", "Câmera Portão da Frente", "Entrada / Rua", true, "Pessoa detectada há 12 min"),
-            CameraFrigate("cam-02", "Câmera Garagem Principal", "Garagem", true, "Veículo estacionado"),
-            CameraFrigate("cam-03", "Câmera Quintal e Piscina", "Área de Lazer", true, "Movimento normal"),
-            CameraFrigate("cam-04", "Câmera Hall dos Quartos", "Área Interna", true, "Monitorando")
+            CameraFrigate("cam-01", "Câmera da Garagem", "Garagem", true, "Monitorando via Frigate/HA"),
+            CameraFrigate("cam-02", "Câmera da Sala", "Sala de Estar", true, "Monitorando via Frigate/HA"),
+            CameraFrigate("cam-03", "Câmera da Varanda", "Varanda", true, "Monitorando via Frigate/HA"),
+            CameraFrigate("cam-04", "Babá Eletrônica", "Quarto", true, "Monitorando")
         )
     )
 
-    override fun listarDispositivos(): Flow<List<DispositivoAutomacao>> = estadoDispositivos.asStateFlow()
+    init {
+        sincronizarRemoto()
+    }
+
+    private fun obterFamiliaIdSegura(): String {
+        return runCatching { GerenciadorSessao.obterInstancia().obterFamiliaIdAtiva() }
+            .getOrDefault("00000000-0000-0000-0000-000000000001")
+    }
+
+    fun sincronizarRemoto() {
+        escopoIo.launch {
+            val remotos = ClienteMuseApi.listarDispositivosCasa(obterFamiliaIdSegura())
+            if (remotos.isNotEmpty()) {
+                estadoDispositivos.value = remotos
+            }
+        }
+    }
+
+    override fun listarDispositivos(): Flow<List<DispositivoAutomacao>> {
+        sincronizarRemoto()
+        return estadoDispositivos.asStateFlow()
+    }
 
     override fun listarCameras(): Flow<List<CameraFrigate>> = estadoCameras.asStateFlow()
 
     override suspend fun alternarDispositivo(dispositivoId: String) = withContext(Dispatchers.IO) {
+        val atual = estadoDispositivos.value.firstOrNull { it.id == dispositivoId }
+        val novoLigado = !(atual?.estaLigado ?: false)
+        val acao = when {
+            dispositivoId.startsWith("cover.") -> if (novoLigado) "open_cover" else "close_cover"
+            novoLigado -> "turn_on"
+            else -> "turn_off"
+        }
+
+        // Atualização otimista imediata na UI
         estadoDispositivos.update { lista ->
-            lista.map { if (it.id == dispositivoId) it.copy(estaLigado = !it.estaLigado) else it }
+            lista.map {
+                if (it.id == dispositivoId) {
+                    it.copy(estaLigado = novoLigado, valorStatus = if (novoLigado) "Ligada" else "Desligada")
+                } else it
+            }
+        }
+
+        val (ok, _) = ClienteMuseApi.controlarDispositivoCasa(
+            familiaId = obterFamiliaIdSegura(),
+            alvo = dispositivoId,
+            acao = acao
+        )
+        if (ok) {
+            val atualizados = ClienteMuseApi.listarDispositivosCasa(obterFamiliaIdSegura())
+            if (atualizados.isNotEmpty()) {
+                estadoDispositivos.value = atualizados
+            }
         }
     }
 }

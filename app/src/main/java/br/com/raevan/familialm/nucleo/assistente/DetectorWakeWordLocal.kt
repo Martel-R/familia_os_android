@@ -1,0 +1,105 @@
+package br.com.raevan.familialm.nucleo.assistente
+
+import java.text.Normalizer
+
+data class ResultadoWakeWord(
+    val detectado: Boolean,
+    val gatilhoDetectado: String = "",
+    val comandoDireto: String = ""
+)
+
+/**
+ * Detector fonético local em Português-BR para a palavra de ativação da Ev
+ * ("Ei Ev", "Oi Ev", "Ok Ev", "Hey Ev", "Olá Ev", "Fala Ev") sem envio contínuo para a nuvem.
+ * Suporta extração imediata do comando quando falado na mesma frase
+ * (ex: "Oi Ev, desliga a luz da lateral" -> comandoDireto = "desliga a luz da lateral").
+ */
+object DetectorWakeWordLocal {
+
+    private val PREFIXOS_SAUDACAO = listOf(
+        "ei",
+        "oi",
+        "ok",
+        "okay",
+        "hey",
+        "ola",
+        "e ai",
+        "fala",
+        "acorda"
+    )
+
+    // Variações fonéticas comuns geradas pelo motor STT offline PT-BR ao pronunciar "Ev"
+    private val VARIACOES_FONETICAS_EV = listOf(
+        "ev",
+        "eve",
+        "evi",
+        "evy",
+        "eva",
+        "hevi",
+        "heavy",
+        "ever"
+    )
+
+    private val REGEX_GATILHOS: List<Pair<String, Regex>> by lazy {
+        val lista = mutableListOf<Pair<String, Regex>>()
+        for (pref in PREFIXOS_SAUDACAO) {
+            for (nome in VARIACOES_FONETICAS_EV) {
+                val rotulo = "$pref $nome"
+                val padrao = Regex(
+                    "^\\s*(?:.*?\\b)?${Regex.escape(pref)}\\s+${Regex.escape(nome)}\\b[,.:;!?\\-\\s]*(.*)$",
+                    RegexOption.IGNORE_CASE
+                )
+                lista.add(rotulo to padrao)
+            }
+        }
+        // Também aceita "Ev" direto no início da frase quando seguido de verbo/comando ou isolado
+        lista.add(
+            "ev" to Regex(
+                "^\\s*(?:ev|eve|evi)\\b[,.:;!?\\-\\s]*(.*)$",
+                RegexOption.IGNORE_CASE
+            )
+        )
+        lista
+    }
+
+    fun normalizarSemAcentos(texto: String): String {
+        if (texto.isBlank()) return ""
+        val nfd = Normalizer.normalize(texto.trim(), Normalizer.Form.NFD)
+        return nfd.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    fun analisar(transcricaoBruta: String): ResultadoWakeWord {
+        val limpoOriginal = transcricaoBruta.trim()
+        if (limpoOriginal.isBlank()) return ResultadoWakeWord(detectado = false)
+
+        val norm = normalizarSemAcentos(limpoOriginal).lowercase()
+
+        for ((rotulo, regex) in REGEX_GATILHOS) {
+            val match = regex.find(norm) ?: continue
+            val restoNorm = match.groupValues.getOrNull(1).orEmpty().trim()
+            val comandoOriginal = extrairComandoPreservandoAcentos(limpoOriginal, restoNorm)
+            return ResultadoWakeWord(
+                detectado = true,
+                gatilhoDetectado = rotulo,
+                comandoDireto = comandoOriginal
+            )
+        }
+
+        return ResultadoWakeWord(detectado = false)
+    }
+
+    private fun extrairComandoPreservandoAcentos(original: String, restoNormalizado: String): String {
+        if (restoNormalizado.isBlank()) return ""
+        val origNorm = normalizarSemAcentos(original).lowercase()
+        val idx = origNorm.lastIndexOf(restoNormalizado)
+        if (idx >= 0 && idx <= original.length) {
+            if (origNorm.length == original.trim().replace(Regex("\\s+"), " ").length) {
+                val origCompactado = original.trim().replace(Regex("\\s+"), " ")
+                return origCompactado.substring(idx).trim(' ', ',', '.', ':', ';', '-', '!', '?')
+            }
+        }
+        return restoNormalizado.trim(' ', ',', '.', ':', ';', '-', '!', '?')
+    }
+}

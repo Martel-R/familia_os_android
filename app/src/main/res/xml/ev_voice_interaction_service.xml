@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="br.com.raevan.familialm.nucleo.assistente.EvVoiceInteractionSessionService"
+    android:recognitionService="br.com.raevan.familialm.nucleo.assistente.EvRecognitionService"
+    android:settingsActivity="br.com.raevan.familialm.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

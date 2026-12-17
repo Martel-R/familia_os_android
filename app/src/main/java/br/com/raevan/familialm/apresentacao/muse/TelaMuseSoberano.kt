@@ -1,12 +1,21 @@
 package br.com.raevan.familialm.apresentacao.muse
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import br.com.raevan.familialm.apresentacao.assistente.EvAssistActivity
+import br.com.raevan.familialm.nucleo.assistente.EvQuickSettingsTileService
+import br.com.raevan.familialm.nucleo.assistente.PreferenciasAssistenteEv
+import br.com.raevan.familialm.nucleo.assistente.ServicoWakeWordEv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -201,6 +210,7 @@ fun TelaMuseSoberano(
             // Abas do Muse Soberano
             val abas = listOf(
                 "💬 Voz & Chat",
+                "🎙️ Ok Ev",
                 "✅ Aprovar (${estado.visao.aprovacoes.size})",
                 "🚀 Missões",
                 "✨ Espaços",
@@ -367,7 +377,11 @@ fun TelaMuseSoberano(
                 }
 
                 1 -> {
-                    // ABA 1: APROVAÇÕES
+                    PainelConfiguracaoAssistenteEv(corDestaque = corDestaque)
+                }
+
+                2 -> {
+                    // ABA 2: APROVAÇÕES
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (estado.visao.aprovacoes.isEmpty()) {
                             item {
@@ -393,8 +407,8 @@ fun TelaMuseSoberano(
                     }
                 }
 
-                2 -> {
-                    // ABA 2: MISSÕES EM 2º PLANO
+                3 -> {
+                    // ABA 3: MISSÕES EM 2º PLANO
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -427,8 +441,8 @@ fun TelaMuseSoberano(
                     }
                 }
 
-                3 -> {
-                    // ABA 3: ESPAÇOS CRIPTOGRAFADOS
+                4 -> {
+                    // ABA 4: ESPAÇOS CRIPTOGRAFADOS
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -481,8 +495,8 @@ fun TelaMuseSoberano(
                     }
                 }
 
-                4 -> {
-                    // ABA 4: PERSONALIZADOR DE AVATAR BONITINHO
+                5 -> {
+                    // ABA 5: PERSONALIZADOR DE AVATAR BONITINHO
                     LazyColumn {
                         item {
                             PersonalizadorAvatarMuse(
@@ -498,8 +512,8 @@ fun TelaMuseSoberano(
                     }
                 }
 
-                5 -> {
-                    // ABA 5: CRIPTOGRAFIA ZERO-KNOWLEDGE, MEMÓRIAS & AUDITORIA SHA-256
+                6 -> {
+                    // ABA 6: CRIPTOGRAFIA ZERO-KNOWLEDGE, MEMÓRIAS & AUDITORIA SHA-256
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -600,6 +614,227 @@ fun TelaMuseSoberano(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PainelConfiguracaoAssistenteEv(corDestaque: Color) {
+    val contexto = LocalContext.current
+    LaunchedEffect(Unit) {
+        PreferenciasAssistenteEv.inicializar(contexto)
+    }
+    val prefs by PreferenciasAssistenteEv.estado.collectAsState()
+
+    val launcherPermissaoMicWake = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { concedida ->
+        if (concedida) {
+            PreferenciasAssistenteEv.definirWakeWordManual(contexto, true)
+            ServicoWakeWordEv.iniciar(contexto)
+            Toast.makeText(contexto, "✨ Escuta 'Oi Ev' ativada!", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(contexto, "Conceda permissão de microfone para ativar o modo 'Oi Ev'.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = corDestaque.copy(alpha = 0.12f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "✨ Ev como Assistente Padrão do Celular",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        "Substitua o Google Assistente / Gemini / Bixby pela Ev Soberana! Segure o Botão Power, deslize do canto inferior ou aperte o fone Bluetooth em qualquer tela para chamar o Overlay Flutuante Criptografado da Ev (zero consumo extra de bateria).",
+                        fontSize = 13.sp
+                    )
+                    Button(
+                        onClick = {
+                            val aberto = runCatching {
+                                contexto.startActivity(
+                                    Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                                true
+                            }.getOrElse {
+                                runCatching {
+                                    contexto.startActivity(
+                                        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
+                                    true
+                                }.getOrDefault(false)
+                            }
+                            if (!aberto) {
+                                Toast.makeText(
+                                    contexto,
+                                    "Abra Configurações -> Apps padrão -> App de assistente digital e escolha Ev.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⚙️ Definir Ev como Assistente Padrão do Android")
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                contexto.startActivity(
+                                    Intent(contexto, EvAssistActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("🎙️ Testar Overlay Agora", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                EvQuickSettingsTileService.solicitarFixarNaBarraRapida(contexto) { msg ->
+                                    Toast.makeText(contexto, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("📌 Barra Rápida", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "🎙️ Modo Mãos-Livres (\"Oi Ev\" / \"Ei Ev\")",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Diga \"Oi Ev, desliga a luz da sala\" sem tocar no celular! A detecção da palavra de ativação roda localmente no aparelho — nenhum áudio contínuo vai para a nuvem.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Ativar escuta \"Oi Ev\" agora", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(
+                                if (prefs.servicoEscutaRodando) "🟢 Ouvindo localmente em 1º plano"
+                                else "⚪ Pausado (economia total de bateria)",
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = prefs.wakeWordManualAtivo || prefs.servicoEscutaRodando,
+                            onCheckedChange = { ativar ->
+                                if (ativar) {
+                                    val okMic = ContextCompat.checkSelfPermission(
+                                        contexto,
+                                        Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (okMic) {
+                                        PreferenciasAssistenteEv.definirWakeWordManual(contexto, true)
+                                        ServicoWakeWordEv.iniciar(contexto)
+                                    } else {
+                                        launcherPermissaoMicWake.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                } else {
+                                    PreferenciasAssistenteEv.definirWakeWordManual(contexto, false)
+                                    ServicoWakeWordEv.parar(contexto)
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("⚡ Auto-ligar no Carregador / Mesa", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Liga o 'Oi Ev' ao conectar na tomada e pausa ao tirar", fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = prefs.autoAtivarNoCarregador,
+                            onCheckedChange = { PreferenciasAssistenteEv.definirAutoCarregador(contexto, it) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("🎧 Auto-ligar no Bluetooth (Carro / Fone)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Ideal para dirigir e controlar portão, luzes e agenda por voz", fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = prefs.autoAtivarNoBluetooth,
+                            onCheckedChange = { PreferenciasAssistenteEv.definirAutoBluetooth(contexto, it) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("🛡️ Motor de Voz Privado (Faster-Whisper GPU)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Usar Faster-Whisper GPU Soberano", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Transcreve na RTX 5060 privada da família com parada automática por silêncio", fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = prefs.preferirWhisperPrivado,
+                            onCheckedChange = { PreferenciasAssistenteEv.definirPreferirWhisperPrivado(contexto, it) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("🔊 Responder em Voz Alta (TTS PT-BR)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("A Ev confirma verbalmente quando apaga uma luz ou responde", fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = prefs.responderPorVoz,
+                            onCheckedChange = { PreferenciasAssistenteEv.definirResponderPorVoz(contexto, it) }
+                        )
                     }
                 }
             }

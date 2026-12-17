@@ -94,7 +94,8 @@ fun EstruturaNavegacaoPrincipal() {
     }
     val rotaExtra = remember {
         try {
-            (contexto as? android.app.Activity)?.intent?.getStringExtra("rota_inicial")
+            val actIntent = (contexto as? android.app.Activity)?.intent
+            actIntent?.getStringExtra("rota_inicial") ?: actIntent?.getStringExtra("EXTRA_ABRIR_ABA")
         } catch (_: Throwable) {
             null
         }
