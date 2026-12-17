@@ -596,8 +596,8 @@ private fun OverlayExternoLiveEv(
     val intensidadeBorda = (pulsoAurora + nivelVozNormalizado * 0.35f).coerceIn(0.22f, 0.78f)
     val avatarExibido = if (escopoAtivo == EscopoMuse.PESSOAL) avatarPessoal else avatarFamilia
 
-    val historicoRecente = remember(transcricaoUsuario, respostaEv) {
-        CacheConversaEv.obterMensagens(familiaId, escopoAtivo, uidAtual).takeLast(6)
+    val historicoRecente: List<MensagemMuse> = remember(transcricaoUsuario, respostaEv, escopoAtivo) {
+        CacheConversaEv.obterConversas(familiaId, escopoAtivo, uidAtual).takeLast(6)
     }
 
     Box(
