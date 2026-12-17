@@ -138,16 +138,16 @@ object ClienteMuseApi {
             limiteAprovacaoFinanceira = cfgObj.optDouble("limite_aprovacao_financeira", 100.0)
                 .let { if (it.isNaN()) 100.0 else it },
             nomeAgenteFamilia = cfgObj.optString("nome_agente", "Ev")
-                .let { if (it.isBlank() || it in setOf("Muse Familiar", "Muse da Casa", "Meu Muse")) "Ev" else it },
+                .let { if (it.isBlank() || it in setOf("Muse Familiar", "Muse da Casa", "Meu Muse", "Muse", "Muse Pessoal")) "Ev" else it },
             personalidadeAgente = cfgObj.optString("personalidade_agente", "estrategista_acolhedor")
                 .ifBlank { "estrategista_acolhedor" },
             vozPreferidaFamilia = cfgObj.optString("voz_preferida", "pt-BR-Francisca")
                 .ifBlank { "pt-BR-Francisca" },
             avatarFamilia = parseAvatarJson(avatarFamObj, ConfigAvatarMuse.PADRAO_FAMILIA),
             nomeMusePessoal = (usuarioObj?.optString("nome_muse_pessoal")
-                ?.takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse") }
+                ?.takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse", "Muse", "Muse Pessoal") }
                 ?: cfgObj.optString("nome_muse_pessoal")
-                    .takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse") }
+                    .takeIf { it.isNotBlank() && it !in setOf("Muse Familiar", "Muse da Casa", "Meu Muse", "Muse", "Muse Pessoal") }
                 ?: "Ev"),
             vozMusePessoal = (usuarioObj?.optString("voz_muse_pessoal")
                 ?.takeIf { it.isNotBlank() }
@@ -194,7 +194,7 @@ object ClienteMuseApi {
                     solicitanteNome = o.optString("solicitante_nome", "Membro").ifBlank { "Membro" },
                     solicitantePerfil = o.optString("solicitante_perfil", "filho_membro"),
                     tipoAcao = o.optString("tipo_acao", "acao_agente"),
-                    tituloAcao = o.optString("titulo_acao", "Ação do Muse"),
+                    tituloAcao = o.optString("titulo_acao", "Ação da Ev"),
                     descricaoImpacto = o.optString("descricao_impacto", ""),
                     nivelRisco = o.optString("nivel_risco", "medio"),
                     status = o.optString("status", "pendente"),
@@ -246,7 +246,7 @@ object ClienteMuseApi {
                     id = o.optString("id"),
                     escopo = o.optString("escopo", "familia"),
                     criadoPorNome = o.optString("criado_por_nome", "Família").ifBlank { "Família" },
-                    titulo = o.optString("titulo", "Missão Muse"),
+                    titulo = o.optString("titulo", "Missão da Ev"),
                     objetivo = o.optString("objetivo", ""),
                     status = o.optString("status", "em_andamento"),
                     tipoMissao = o.optString("tipo_missao", "plano_acao"),
@@ -297,7 +297,7 @@ object ClienteMuseApi {
                 EspacoMuse(
                     id = o.optString("id"),
                     escopo = o.optString("escopo", "familia"),
-                    titulo = o.optString("titulo", "Espaço Muse"),
+                    titulo = o.optString("titulo", "Espaço Inteligente"),
                     icone = o.optString("icone", "✨").ifBlank { "✨" },
                     corTema = o.optString("cor_tema", "#10b981").ifBlank { "#10b981" },
                     descricao = o.optString("descricao", ""),
@@ -708,7 +708,7 @@ object ClienteMuseApi {
         }
 
         RespostaAgenteMuse(
-            resposta = "Não foi possível conectar ao Muse Soberano no momento. Verifique sua conexão e tente novamente."
+            resposta = "Não foi possível conectar à Ev no momento. Verifique sua conexão e tente novamente."
         )
     }
 
@@ -739,7 +739,7 @@ object ClienteMuseApi {
                         .ifBlank { JSONObject(resp.second).optString("mensagem") }
                 }.getOrNull().orEmpty()
                 return@withContext true to msg.ifBlank {
-                    if (aprovar) "Ação aprovada e executada pelo Muse!" else "Ação recusada com segurança."
+                    if (aprovar) "Ação aprovada e executada pela Ev!" else "Ação recusada com segurança."
                 }
             }
         }

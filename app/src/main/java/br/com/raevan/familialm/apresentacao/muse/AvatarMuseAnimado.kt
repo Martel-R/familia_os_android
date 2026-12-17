@@ -447,7 +447,7 @@ fun PersonalizadorAvatarMuse(
             OutlinedTextField(
                 value = nome,
                 onValueChange = { nome = it },
-                label = { Text("Nome do Mascote Muse") },
+                label = { Text("Nome da sua Assistente") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -524,7 +524,7 @@ fun PersonalizadorAvatarMuse(
             }
 
             Button(
-                onClick = { aoSalvar(nome.trim().ifBlank { "Muse" }, cfg) },
+                onClick = { aoSalvar(nome.trim().ifBlank { "Ev" }, cfg) },
                 enabled = !salvando,
                 modifier = Modifier.fillMaxWidth()
             ) {

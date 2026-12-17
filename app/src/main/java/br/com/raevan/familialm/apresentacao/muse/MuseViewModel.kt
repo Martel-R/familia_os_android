@@ -280,7 +280,7 @@ class MuseViewModel : ViewModel() {
                 conteudoE2ee = conteudoCifrado,
                 notasPlano = if (usarE2ee) null else limpo
             )
-            _estado.update { it.copy(mensagemFeedback = "✨ Espaço Muse criado!") }
+            _estado.update { it.copy(mensagemFeedback = "✨ Espaço inteligente criado!") }
             recarregarDados()
         }
     }
