@@ -439,21 +439,36 @@ class RepositorioUsuariosSupabase : RepositorioUsuarios {
 }
 
 class RepositorioFinancasSupabase : RepositorioFinancas {
-    private fun prefixoMesAtual(): String {
-        return java.time.YearMonth.now(java.time.ZoneId.of("America/Belem")).toString() // ex: "2026-12"
+    private fun intervaloMesAtual(): Pair<String, String> {
+        val ym = java.time.YearMonth.now(java.time.ZoneId.of("America/Belem"))
+        return ym.atDay(1).toString() to ym.atEndOfMonth().toString()
+    }
+
+    private fun ehAvisoInformativoLimite(descricao: String): Boolean {
+        val d = descricao.lowercase()
+        return d.contains("atualizar alguns limites") ||
+            d.contains("aumento de limite") ||
+            d.contains("novo limite disponível") ||
+            d.contains("novo limite disponivel")
     }
 
     override fun obterResumoFinanceiro(): Flow<ResumoFinanceiro> = flow {
         val familiaId = obterFamiliaAtivaSegura()
-        val mesAtual = prefixoMesAtual()
-        val todasTransacoes = try {
+        val (inicioMes, fimMes) = intervaloMesAtual()
+        val todasTransacoesMes = try {
             ClienteSupabase.client.from("transacoes_financeiras")
-                .select { filter { eq("familia_id", familiaId) } }
+                .select {
+                    filter {
+                        eq("familia_id", familiaId)
+                        gte("data_vencimento", inicioMes)
+                        lte("data_vencimento", fimMes)
+                    }
+                }
                 .decodeList<TransacaoDto>()
         } catch (_: Exception) {
             emptyList()
         }
-        val transacoes = todasTransacoes.filter { it.dataVencimento.startsWith(mesAtual) }
+        val transacoes = todasTransacoesMes.filter { !ehAvisoInformativoLimite(it.descricao) }
 
         val cofrinhos = try {
             ClienteSupabase.client.from("cofrinhos")
@@ -484,11 +499,15 @@ class RepositorioFinancasSupabase : RepositorioFinancas {
 
     override fun listarTransacoes(): Flow<List<TransacaoFinanceira>> = flow {
         val familiaId = obterFamiliaAtivaSegura()
-        val mesAtual = prefixoMesAtual()
+        val (inicioMes, fimMes) = intervaloMesAtual()
         val dtos = try {
             ClienteSupabase.client.from("transacoes_financeiras")
                 .select {
-                    filter { eq("familia_id", familiaId) }
+                    filter {
+                        eq("familia_id", familiaId)
+                        gte("data_vencimento", inicioMes)
+                        lte("data_vencimento", fimMes)
+                    }
                     order("data_vencimento", Order.ASCENDING)
                 }
                 .decodeList<TransacaoDto>()
@@ -498,10 +517,22 @@ class RepositorioFinancasSupabase : RepositorioFinancas {
 
         emit(
             dtos
-                .filter { it.dataVencimento.startsWith(mesAtual) }
+                .filter { !ehAvisoInformativoLimite(it.descricao) }
                 .map { it.paraDominio() }
         )
     }.catch { emit(emptyList()) }.flowOn(Dispatchers.IO)
+
+    override suspend fun excluirTransacao(transacaoId: String) = withContext(Dispatchers.IO) {
+        val familiaId = obterFamiliaAtivaSegura()
+        try {
+            ClienteSupabase.client.from("transacoes_financeiras").delete {
+                filter {
+                    eq("id", transacaoId)
+                    eq("familia_id", familiaId)
+                }
+            }
+        } catch (_: Exception) {}
+    }
 
     override fun listarCofrinhos(): Flow<List<Cofrinho>> = flow {
         val familiaId = obterFamiliaAtivaSegura()

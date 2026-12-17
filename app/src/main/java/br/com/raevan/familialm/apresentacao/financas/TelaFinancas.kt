@@ -126,7 +126,8 @@ fun TelaFinancas(
                             val tx = contas[indice]
                             ItemCardTransacao(
                                 transacao = tx,
-                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
+                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) },
+                                aoExcluir = { viewModel.excluirTransacao(tx.id) }
                             )
                         }
                     }
@@ -147,7 +148,8 @@ fun TelaFinancas(
                             val tx = assinaturas[indice]
                             ItemCardTransacao(
                                 transacao = tx,
-                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) }
+                                aoAlternarStatus = { viewModel.alternarStatusPagamento(tx.id) },
+                                aoExcluir = { viewModel.excluirTransacao(tx.id) }
                             )
                         }
                     }
@@ -224,8 +226,35 @@ fun TelaFinancas(
 @Composable
 fun ItemCardTransacao(
     transacao: TransacaoFinanceira,
-    aoAlternarStatus: () -> Unit
+    aoAlternarStatus: () -> Unit,
+    aoExcluir: (() -> Unit)? = null
 ) {
+    var confirmarExclusao by remember { mutableStateOf(false) }
+
+    if (confirmarExclusao && aoExcluir != null) {
+        AlertDialog(
+            onDismissRequest = { confirmarExclusao = false },
+            title = { Text("Excluir lançamento?", fontWeight = FontWeight.Bold) },
+            text = { Text("Deseja remover '${transacao.descricao}' (${formatarMoeda(transacao.valor)})?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmarExclusao = false
+                        aoExcluir()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = VermelhoAlerta)
+                ) {
+                    Text("Excluir", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarExclusao = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -271,10 +300,28 @@ fun ItemCardTransacao(
                     color = if (transacao.tipo == TipoTransacao.RECEITA) VerdeEsmeralda else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    modifier = Modifier.clickable { aoAlternarStatus() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    DistintivoStatusPagamento(transacao.status)
+                    Surface(
+                        modifier = Modifier.clickable { aoAlternarStatus() }
+                    ) {
+                        DistintivoStatusPagamento(transacao.status)
+                    }
+                    if (aoExcluir != null) {
+                        IconButton(
+                            onClick = { confirmarExclusao = true },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Excluir lançamento",
+                                tint = TextoSecundarioClaro,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

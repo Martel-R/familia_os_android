@@ -82,4 +82,11 @@ class FinancasViewModel : ViewModel() {
             observarDados()
         }
     }
+
+    fun excluirTransacao(transacaoId: String) {
+        viewModelScope.launch {
+            repositorioFinancas.excluirTransacao(transacaoId)
+            observarDados()
+        }
+    }
 }

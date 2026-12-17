@@ -41,6 +41,7 @@ interface RepositorioFinancas {
     suspend fun alternarStatusPagamento(transacaoId: String)
     suspend fun adicionarTransacao(transacao: TransacaoFinanceira)
     suspend fun depositarCofrinho(cofrinhoId: String, valor: Double)
+    suspend fun excluirTransacao(transacaoId: String) {}
 }
 
 interface RepositorioEventos {

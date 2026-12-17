@@ -520,7 +520,7 @@ fun CartaoResumoFinanceiro(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "A Pagar",
+                                text = "A Pagar (${mesCurto.take(3)})",
                                 color = VermelhoAlerta,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
